@@ -36,3 +36,15 @@ Use Prometheus and Grafana to show pipeline health and failures.
 
 ## Status
 Planning only. No pipeline components have been implemented or tested.
+## Responsibilities and work order
+
+I will complete the project individually, with instructor approval.
+
+1. Select data sources and inspect sample responses.
+2. Build scheduled collection and preserve untouched raw inputs.
+3. Connect RabbitMQ, workers, and PostgreSQL.
+4. Implement validation, duplicate prevention, and failure recovery.
+5. Build the dashboard with WebSocket updates.
+6. Configure Prometheus and Grafana monitoring.
+7. Run scaling and failure demonstrations.
+8. Document startup instructions and results.
