@@ -17,3 +17,9 @@
 ## Not implemented
 Scheduling, containers, queues, database storage, multiple workers,
 dashboard, and monitoring.
+## Docker milestone completed
+- Built the city-pulse-reader image.
+- Ran read_weather.py inside a container.
+- Mounted raw weather files as read-only.
+- Confirmed validation passed and weather values displayed.
+- Next: test invalid input, then containerize the collector.
