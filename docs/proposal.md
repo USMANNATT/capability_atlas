@@ -1,0 +1,34 @@
+# City Pulse — Proposal Draft
+
+## Participation
+Solo project with instructor approval.
+
+## Objective
+Build a pipeline that collects city data, preserves raw inputs,
+processes them reliably, and displays stored results on a live dashboard.
+
+## Initial scope
+Begin with one city.
+The city and final data sources are still to be selected.
+
+## Planned inputs
+- One weather API.
+- One air-quality API.
+- One CSV/file source.
+
+## Planned pipeline
+Scheduled collection → raw staging → RabbitMQ →
+identical workers → PostgreSQL → WebSocket dashboard.
+
+## Monitoring
+Use Prometheus and Grafana to show pipeline health and failures.
+
+## Planned demonstrations
+- Compare 50 batches using one worker and four workers.
+- Recover from a worker crash.
+- Replay saved input without creating duplicate records.
+- Recover from a temporary database outage.
+- Show failed-message handling and monitoring alerts.
+
+## Status
+Planning only. No pipeline components have been implemented or tested.
