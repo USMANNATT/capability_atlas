@@ -1,0 +1,19 @@
+# Progress — 5 November 2026
+
+## Completed and checked
+- Fetched Lahore weather using fetch_weather.py.
+- Preserved the response in a timestamped raw JSON file.
+- Read the latest saved file using read_weather.py.
+- Checked numeric measurements, humidity bounds, and nonnegative wind.
+- Observed "Validation passed."
+
+## Next session
+- Run the existing scripts again.
+- Test that validation rejects deliberately invalid test data.
+- Check Docker availability in Codespaces.
+- Package and run the reader in one Docker container.
+- Then introduce RabbitMQ and PostgreSQL incrementally.
+
+## Not implemented
+Scheduling, containers, queues, database storage, multiple workers,
+dashboard, and monitoring.
