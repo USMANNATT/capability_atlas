@@ -8,8 +8,12 @@ Build a pipeline that collects city data, preserves raw inputs,
 processes them reliably, and displays stored results on a live dashboard.
 
 ## Initial scope
-Begin with one city.
-The city and final data sources are still to be selected.
+Begin with Lahore, Pakistan.
+
+Collect weather and air-quality data for this city.
+Keep the city configurable so additional cities can be added later.
+
+Final data sources are still to be selected.
 
 ## Planned inputs
 - One weather API.
