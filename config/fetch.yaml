@@ -1,0 +1,19 @@
+delay: 3
+attempts: 3
+max_wait: 60
+hn_points: 20
+github_stars: 200
+hn_keywords: [SWE-bench, coding agent, AI coding, benchmark, Claude Code, Codex, Cursor]
+github_topics: [coding-agent, llm-evaluation, code-generation]
+hn_per_query: 10
+repos_per_query: 2
+release_page_limit: 3
+swebench: https://www.swebench.com/
+epoch: https://raw.githubusercontent.com/epoch-research/benchmark-stitching/main/data/external_benchmark_aider_polyglot.csv
+extractor_model: gpt-4o-mini
+extractor_delay: 5
+domains:
+  bug_fixing: [swe-bench, bug fix, debugging]
+  web_development: [web development, web application, frontend]
+  game_development: [game development, game engine]
+  agents_general: [coding agent, code agent, claude code, codex, agentic]

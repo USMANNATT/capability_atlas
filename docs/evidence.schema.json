@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Capability Atlas Evidence Record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "source",
+    "source_id",
+    "title",
+    "source_url",
+    "collected_at",
+    "domain",
+    "evidence_status",
+    "limitations",
+    "extraction_version"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "published_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "collected_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "project_url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uri"
+    },
+    "domain": {
+      "type": "string",
+      "minLength": 1
+    },
+    "company": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "model_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reported_outcome": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "human_assistance": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "evidence_excerpt": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "evidence_status": {
+      "enum": [
+        "unreviewed",
+        "author_reported",
+        "supporting_artifacts_available",
+        "independently_reproduced"
+      ]
+    },
+    "limitations": {
+      "type": "string",
+      "minLength": 1
+    },
+    "extraction_version": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

@@ -1,0 +1,155 @@
+[
+  {
+    "name": "NeedleDrop",
+    "purpose": "A music trivia game: identify a movie from a song.",
+    "published": "2024-02-29",
+    "tools": [
+      {
+        "company": "OpenAI",
+        "product": "ChatGPT",
+        "model": null
+      }
+    ],
+    "ai": "ChatGPT suggested code as the designer built a static JavaScript game piece by piece. It also explained errors the designer returned from the editor.",
+    "human": "Designed the experience in Figma, integrated suggestions, worked through hosting and curated the challenges.",
+    "stage": "deployed demo",
+    "status": "Author reported",
+    "demonstrates": "Human-led iteration from a familiar party game to a published browser game.",
+    "limits": "The archive does not establish that new challenges still appear daily.",
+    "links": {
+      "Live website": "https://www.needledrop.me/",
+      "Original account": "https://news.ycombinator.com/item?id=39550019",
+      "HN discussion": "https://news.ycombinator.com/item?id=39550019"
+    }
+  },
+  {
+    "name": "Retrospectify",
+    "purpose": "A shared retrospective board for teams.",
+    "published": "2025-09-30",
+    "tools": [
+      {
+        "company": "Anthropic",
+        "product": "Claude Code",
+        "model": null
+      }
+    ],
+    "ai": "The developer reports using Claude Code on an Elixir and PostgreSQL web app. They describe synchronized cards but do not attribute individual features to the agent.",
+    "human": "Chose the weekly retrospective workflow and published a temporary staging instance on October 1.",
+    "stage": "deployed demo",
+    "status": "Author reported",
+    "demonstrates": "A first-person account connects agent use to a specific database-backed application.",
+    "limits": "The developer later cautioned that staging might not function. Neither continuing service nor production use is established.",
+    "links": {
+      "Demo": "https://retrospectify-staging.fly.dev",
+      "Original account": "https://news.ycombinator.com/item?id=45431182",
+      "HN discussion": "https://news.ycombinator.com/item?id=45430535"
+    }
+  },
+  {
+    "name": "PyPI Changelog",
+    "purpose": "Compare the contents of two Python package releases in the browser.",
+    "published": "2025-12-10",
+    "tools": [
+      {
+        "company": "Anthropic",
+        "product": "Claude Code",
+        "model": null
+      }
+    ],
+    "ai": "Willison describes asking Claude Code to reuse a package explorer and build a wheel comparison page. The requested output included a copyable diff.",
+    "human": "Pointed the agent at an existing tool and specified the package lookup, comparison and clipboard workflow.",
+    "stage": "deployed demo",
+    "status": "Author reported",
+    "demonstrates": "An existing implementation and a precise change request give the coding agent concrete starting material.",
+    "limits": "No independent check of diff completeness or correctness across packages.",
+    "links": {
+      "Live website": "https://tools.simonwillison.net/pypi-changelog",
+      "Repository": "https://github.com/simonw/tools",
+      "Original account": "https://simonwillison.net/2025/Dec/10/html-tools/",
+      "Build transcript": "https://gistpreview.github.io/?9b48fd3f8b99a204ba2180af785c89d2"
+    }
+  },
+  {
+    "name": "QR Code Decoder",
+    "purpose": "Decode a QR image from a paste, file picker or drop.",
+    "published": "2024-10-21",
+    "tools": [
+      {
+        "company": "Anthropic",
+        "product": "Claude Artifacts",
+        "model": null
+      }
+    ],
+    "ai": "Willison used Claude Artifacts to generate the browser interface around a QR decoder. A follow-up prompt requested file and clipboard input.",
+    "human": "Specified the interaction after encountering a QR code on a meeting slide, then refined the input options.",
+    "stage": "deployed demo",
+    "status": "Author reported",
+    "demonstrates": "The transcript separates the initial request from a concrete usability revision.",
+    "limits": "Generating an interface does not mean the model invented the underlying decoder.",
+    "links": {
+      "Live website": "https://tools.simonwillison.net/qr",
+      "Repository": "https://github.com/simonw/tools",
+      "Original account": "https://simonwillison.net/2024/Oct/21/claude-artifacts/",
+      "Build transcript": "https://gist.github.com/simonw/c2b0c42cd1541d6ed6bfe5c17d638039"
+    }
+  },
+  {
+    "name": "SQLite in WASM",
+    "purpose": "A browser SQL playground with a sample pelican-sightings table.",
+    "published": "2024-10-21",
+    "tools": [
+      {
+        "company": "Anthropic",
+        "product": "Claude Artifacts",
+        "model": null
+      }
+    ],
+    "ai": "The developer presents this as a Claude Artifacts demo using an existing SQLite package. The linked page provides a query editor and a result view.",
+    "human": "Selected the WebAssembly package after a technical discussion and shared the source and Claude conversation.",
+    "stage": "deployed demo",
+    "status": "Author reported",
+    "demonstrates": "A small browser front end can expose a pre-existing database engine.",
+    "limits": "This is not evidence of AI implementing SQLite or testing a production database.",
+    "links": {
+      "Live website": "https://tools.simonwillison.net/sqlite-wasm",
+      "Repository": "https://github.com/simonw/tools/blob/main/sqlite-wasm.html",
+      "Original account": "https://simonwillison.net/2024/Oct/21/claude-artifacts/",
+      "Build transcript": "https://gist.github.com/simonw/677c3794051c4dfeac94e514a8e5b697",
+      "HN background": "https://news.ycombinator.com/item?id=41851051"
+    }
+  },
+  {
+    "name": "JSON to YAML",
+    "purpose": "One converter specification, three separately generated web prototypes.",
+    "published": "2025-12-10",
+    "tools": [
+      {
+        "company": "OpenAI",
+        "product": "ChatGPT Canvas",
+        "model": "GPT-5.1 Thinking"
+      },
+      {
+        "company": "Anthropic",
+        "product": "Claude Artifacts",
+        "model": "Claude Opus 4.5"
+      },
+      {
+        "company": "Google",
+        "product": "Gemini Canvas",
+        "model": "Gemini 3 Pro"
+      }
+    ],
+    "ai": "Willison published three implementations of a paste-in JSON converter. Each assistant generated a separate version, not a component of a jointly built app.",
+    "human": "Specified the input, output and no-React constraint and shared each variant.",
+    "stage": "prototype",
+    "status": "Author reported",
+    "demonstrates": "One brief can be traced to three separately attributed interactive artifacts.",
+    "limits": "No shared test suite, accuracy comparison or production deployment was reported.",
+    "links": {
+      "Original account": "https://simonwillison.net/2025/Dec/10/html-tools/",
+      "ChatGPT demo": "https://chatgpt.com/canvas/shared/6938e8ece53c8191a2f9d7dfcd090d11",
+      "Claude demo": "https://claude.ai/public/artifacts/61fdecb8-6e3b-4162-a5ab-6720dfe5ed19",
+      "Gemini demo": "https://gemini.google.com/share/03c1ac87aa40"
+    }
+  }
+]

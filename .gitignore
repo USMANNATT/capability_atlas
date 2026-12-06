@@ -1,0 +1,24 @@
+# Capability Atlas raw API captures and generated local previews
+data/capability_atlas/raw/
+data/capability_atlas/manifest.jsonl
+data/capability_atlas/evidence.json
+data/capability_atlas/evidence.csv
+data/capability_atlas/preview.html
+data/capability_atlas/preview-step*.html
+data/capability_atlas/validated_evidence.json
+data/capability_atlas/quarantine.json
+data/capability_atlas/link_checks.json
+data/raw/
+data/normalized/
+data/rejected/
+data/preview/
+data/.atlas-cache/
+
+# Python environments, caches, secrets, and local test output
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.env.*
+!.env.example

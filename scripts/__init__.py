@@ -1,0 +1,1 @@
+"""Capability Atlas project scripts."""
