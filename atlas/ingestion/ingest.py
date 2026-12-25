@@ -61,7 +61,8 @@ telemetry = metrics.Ingestion()
 
 
 def fetch(batch, name, url):
-    source = ("github" if url.startswith(GITHUB + "/") else
+    source = ("swebench" if name == "verified.json" else
+              "github" if url.startswith(GITHUB + "/") else
               "firebase" if url.startswith(FIREBASE) else
               "algolia" if name.startswith("algolia") else
               "epoch" if name.endswith(".zip") else "aider")
@@ -104,7 +105,9 @@ def collect(batch, inbox, seen):
     for path in sorted(inbox.iterdir()):
         if path.suffix.lower() != ".csv" or path.is_symlink() or not path.is_file():
             continue
-        body = path.read_bytes()
+        with telemetry.fetch("inbox") as stats:
+            body = path.read_bytes()
+            stats["bytes_fetched"] += len(body)
         if (path.name, digest(body)) not in seen:
             meta = save(batch / f"inbox-{len(files)}.csv", body)
             files.append(dict(meta, inbox_name=path.name))

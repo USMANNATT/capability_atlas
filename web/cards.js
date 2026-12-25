@@ -172,3 +172,13 @@ function subscribe() {
 }
 refresh();
 subscribe();
+
+const health = new URL(location.href);
+health.pathname = '/';
+health.search = health.hash = '';
+if (health.hostname.endsWith('.app.github.dev')) {
+  health.hostname = health.hostname.replace(/-8080\./, '-3000.');
+} else {
+  health.port = '3000';
+}
+byId('health').href = health.href;

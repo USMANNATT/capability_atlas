@@ -10,6 +10,14 @@ from prometheus_client import (CollectorRegistry, Counter, Gauge, Histogram,
 
 
 def replica():
+    project = os.getenv("ATLAS_PROJECT")
+    if project:
+        for i in range(1, 33):
+            try:
+                if socket.gethostbyname(f"{project}-worker-{i}") == socket.gethostbyname(socket.gethostname()):
+                    return f"worker-{i}"
+            except OSError:
+                continue
     try:
         name = socket.gethostbyaddr(socket.gethostbyname(socket.gethostname()))[0]
         match = re.search(r"worker[-_](\d+)(?:\.|$)", name)
@@ -134,5 +142,6 @@ class Ingestion:
         for source, data in self.sources.items():
             if data["fetch_success"]:
                 data["fetch_last_success_timestamp_seconds"] = time.time()
+            data["source_batches_published"] = self.published
             push("sources", data, source)
         finish("ingestion", ok, duration, batches_published=self.published)

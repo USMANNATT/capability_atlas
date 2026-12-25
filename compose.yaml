@@ -13,12 +13,14 @@ x-claims: &claims
 
 services:
   rabbitmq:
-    image: rabbitmq:4-alpine
+    image: rabbitmq:4.4.2-management-alpine
+    ports: ["127.0.0.1:${RABBIT_PORT:-15672}:15672"]
     hostname: rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: atlas
       RABBITMQ_DEFAULT_PASS: ${ATLAS_PASSWORD:?Set ATLAS_PASSWORD}
     volumes:
+      - ./monitoring/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
       - broker:/var/lib/rabbitmq
     healthcheck:
       # Let the broker create its own cookie before running the CLI.
@@ -40,13 +42,14 @@ services:
     environment:
       AMQP_URL: amqp://atlas:${ATLAS_PASSWORD}@rabbitmq:5672/%2F
       ATLAS_QUEUE: ${ATLAS_QUEUE:-atlas.batches}
+      PUSHGATEWAY_URL: ${PUSHGATEWAY_URL:-http://pushgateway:9091}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
     volumes:
       - ./data/inbox:/app/data/inbox:ro
       - ./data/staging:/app/data/staging
 
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     environment:
       POSTGRES_USER: ${PGUSER:-atlas}
       POSTGRES_DB: ${PGDATABASE:-atlas}
@@ -61,7 +64,7 @@ services:
 
   worker:
     deploy:
-      replicas: 3
+      replicas: ${EXPECTED_WORKERS:-4}
     build:
       context: .
       dockerfile: Dockerfile.worker
@@ -74,6 +77,7 @@ services:
     restart: on-failure
     stop_grace_period: 2m
     environment:
+      ATLAS_PROJECT: ${COMPOSE_PROJECT_NAME}
       AMQP_URL: amqp://atlas:${ATLAS_PASSWORD}@rabbitmq:5672/%2F
       ATLAS_QUEUE: ${ATLAS_QUEUE:-atlas.batches}
       PGHOST: postgres
@@ -93,10 +97,15 @@ services:
     environment:
       <<: *claims-db
       ATLAS_AI: ${ATLAS_AI:-false}
-      PUSHGATEWAY_URL: ${PUSHGATEWAY_URL:-}
+      PUSHGATEWAY_URL: ${PUSHGATEWAY_URL:-http://pushgateway:9091}
 
   claim-scheduler:
     <<: *aggregate
+    depends_on:
+      postgres:
+        condition: service_healthy
+      pushgateway:
+        condition: service_started
     profiles: []
     restart: on-failure
     command: ["python", "-m", "atlas.aggregation.claims", "--schedule"]
@@ -106,7 +115,67 @@ services:
     command: ["python", "-m", "atlas.dashboard.dashboard"]
     restart: on-failure
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+
+  state:
+    <<: *claims
+    command: [python, -m, atlas.dashboard.telemetry]
+    environment:
+      <<: *claims-db
+      EXPECTED_WORKERS: ${EXPECTED_WORKERS:-4}
+    restart: on-failure
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    environment:
+      DATA_SOURCE_URI: postgres:5432/${PGDATABASE:-atlas}?sslmode=disable
+      DATA_SOURCE_USER: ${PGUSER:-atlas}
+      DATA_SOURCE_PASS: ${PGPASSWORD:-}
+
+  pushgateway:
+    image: prom/pushgateway:v1.11.4
+    ports: ["127.0.0.1:${PUSH_PORT:-9091}:9091"]
+    command: ["--persistence.file=/pushgateway/jobs", "--persistence.interval=30s"]
+    volumes: [jobmetrics:/pushgateway]
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    mem_limit: 512m
+    ports: ["127.0.0.1:${PROM_PORT:-9090}:9090"]
+    environment:
+      SCRAPE_SECONDS: ${SCRAPE_SECONDS:-5}
+    entrypoint: [/bin/sh, /config/start.sh]
+    volumes:
+      - ./monitoring:/config:ro
+      - metrics:/prometheus
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    mem_limit: 512m
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3000}:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:-}
+      GF_AUTH_ANONYMOUS_ENABLED: ${GF_AUTH_ANONYMOUS_ENABLED:-false}
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /boards/overview.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    entrypoint: [/bin/sh, -ec, 'test -n "$$GF_SECURITY_ADMIN_PASSWORD" || { echo "Set GF_SECURITY_ADMIN_PASSWORD in .env"; exit 1; }; exec /run.sh']
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/boards:ro
+
+  cadvisor:
+    image: ghcr.io/google/cadvisor:0.61.0
+    profiles: [resources]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+    command: ["--docker_only=true", "--housekeeping_interval=5s"]
 
   worker-test:
     profiles: ["test"]
@@ -125,5 +194,8 @@ services:
     network_mode: none
 
 volumes:
+  metrics:
+  grafana:
+  jobmetrics:
   broker:
   pgdata:

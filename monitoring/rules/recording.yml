@@ -1,0 +1,21 @@
+groups:
+  - name: pipeline
+    rules:
+      - record: worker:batches_per_minute
+        expr: sum by(worker)(rate(batches_processed_total[1m])) * 60
+      - record: pipeline:batches_per_minute
+        expr: sum(worker:batches_per_minute)
+      - record: pipeline:error_ratio
+        expr: sum(rate(batches_failed_total[1m])) / clamp_min(sum(rate(batches_failed_total[1m])) + sum(rate(batches_processed_total[1m])),0.000001)
+      - record: worker:batch_p50_seconds
+        expr: histogram_quantile(0.50,sum by(le,worker)(rate(batch_processing_seconds_bucket[1m])))
+      - record: worker:batch_p95_seconds
+        expr: histogram_quantile(0.95,sum by(le,worker)(rate(batch_processing_seconds_bucket[1m])))
+      - record: queue:backlog_growth
+        expr: sum(deriv(rabbitmq_queue_messages_ready{job="queues",queue!~".*[.]dead"}[1m]))
+      - record: pipeline:ready
+        expr: sum(rabbitmq_queue_messages_ready{job="queues",queue!~".*[.]dead"})
+      - record: pipeline:dead
+        expr: sum(rabbitmq_queue_messages{job="queues",queue=~".*[.]dead"})
+      - record: pipeline:workers
+        expr: sum(up{job="workers"}) or vector(0)

@@ -30,3 +30,32 @@ def test_failed_job_preserves_success():
         metrics.finish("ingestion",False,2)
         assert "ingestion_last_success_timestamp_seconds" not in send.call_args.args[1]
         assert send.call_args.args[1]["ingestion_last_run_success"] == 0
+
+
+def test_compose_forward_lookup(monkeypatch):
+    monkeypatch.setenv("ATLAS_PROJECT","example")
+    addresses = {"self":"10.0.0.5","example-worker-1":"10.0.0.3","example-worker-2":"10.0.0.5"}
+    monkeypatch.setattr(metrics.socket,"gethostname",lambda: "self")
+    monkeypatch.setattr(metrics.socket,"gethostbyname",addresses.__getitem__)
+    assert metrics.replica() == "worker-2"
+
+
+def test_partly_failed_source():
+    import pytest
+    job = metrics.Ingestion()
+    with pytest.raises(TimeoutError), job.fetch("algolia"):
+        raise TimeoutError
+    with job.fetch("algolia") as group:
+        group["bytes_fetched"] += 15
+    with patch.object(metrics,"push") as push:
+        job.report(False,3)
+    source = push.call_args_list[0].args[1]
+    assert source["bytes_fetched"] == 15 and source["fetch_success"] == 0
+    assert "fetch_last_success_timestamp_seconds" not in source
+
+
+def test_push_failure_does_not_leak(monkeypatch,capsys):
+    monkeypatch.setenv("PUSHGATEWAY_URL","http://secret.invalid")
+    with patch.object(metrics,"pushadd_to_gateway",side_effect=OSError("secret")):
+        metrics.finish("aggregation",True,1)
+    assert "secret" not in capsys.readouterr().out
