@@ -1,0 +1,84 @@
+"""Check target discovery, rule evaluation and every provisioned PromQL query."""
+import argparse
+import json
+import math
+from pathlib import Path
+import time
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+BOARDS = Path(__file__).resolve().parents[1]/"monitoring/grafana/dashboards"
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--url",default="http://localhost:9090")
+    parser.add_argument("--workers",type=int,default=4)
+    parser.add_argument("--resources",action="store_true")
+    args = parser.parse_args()
+
+    def api(path,**params):
+        with urlopen(args.url+"/api/v1/"+path+"?"+urlencode(params),timeout=10) as response:
+            result = json.load(response)
+        if result["status"] != "success":
+            raise ValueError(result["error"])
+        return result["data"]
+
+    failures = []
+    targets = api("targets",state="active")["activeTargets"]
+    required = set("workers api enricher rabbitmq queues postgres_exporter pushgateway state grafana prometheus".split())
+    if args.resources:
+        required.add("cadvisor")
+    for target in targets:
+        job = target["labels"]["job"]
+        required.discard(job)
+        print(job,target["health"])
+        if target["health"] != "up":
+            failures.append(job+" "+target["lastError"])
+    failures.extend("Missing "+name for name in required)
+    workers = api("query",query="worker_info")["result"]
+    if (sorted(item["metric"]["worker"] for item in workers) !=
+            sorted(f"worker-{i+1}" for i in range(args.workers))):
+        failures.append("Wrong worker labels or count")
+    rules = [r for g in api("rules")["groups"] for r in g["rules"]]
+    if len(rules)<9 or any(r["health"]!="ok" for r in rules):
+        failures.append("Missing or unhealthy recording rules")
+    for q in ("pipeline_state_up","pg_up"):
+        if not any(float(t["value"][1])==1 for t in api("query",query=q)["result"]):
+            failures.append(q+" is down")
+    end = int(time.time())
+    count = 0
+    files = sorted(BOARDS.glob("*.json"))
+    if len(files)!=7:
+        failures.append("Expected seven dashboards")
+    for path in files:
+        board = json.loads(path.read_text())
+        for panel in board["panels"]:
+            for target in panel.get("targets",[]):
+                count += 1
+                expr = target["expr"].replace("$worker",".*").replace("$source",".*")
+                name = f'{path.stem}: {panel["title"]} [{target["refId"]}]'
+                try:
+                    if target["instant"]:
+                        rows = api("query",query=expr)["result"]
+                    else:
+                        rows = api("query_range",query=expr,start=end-900,end=end,step=5)["result"]
+                    if any(math.isfinite(float(v)) for r in rows for _,v in
+                           (r["values"] if "values" in r else [r["value"]])):
+                        continue
+                    if (("container_" in expr and not args.resources) or
+                            any(k in expr for k in ("quantile","p95","pipeline_claims",
+                                "pipeline_processing_errors","worker_last_success_timestamp_seconds","pipeline:workers =="))):
+                        print("Expected idle or optional:",name)
+                    else:
+                        failures.append("Empty "+name)
+                except Exception as exc:
+                    failures.append(name+" "+str(exc))
+    print(count,"queries checked;",len(failures),"failures")
+    for failure in failures:
+        print(failure)
+    return int(bool(failures))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

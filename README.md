@@ -2,20 +2,41 @@
 
 ## Start the project after reopening Codespaces
 
-Run this in the VS Code terminal from the project root, with `ATLAS_PASSWORD`
-and `PGPASSWORD` set in the root `.env` file.
+Run this in the VS Code terminal from the project root, with `ATLAS_PASSWORD`,
+`PGPASSWORD` and a distinct `GF_SECURITY_ADMIN_PASSWORD` set in the root `.env` file.
 
 ```bash
 docker compose build ingest && docker compose up -d --build --wait && sudo service cron start
 ```
 
-This starts RabbitMQ, PostgreSQL, three workers, the claim scheduler and
+This starts RabbitMQ, PostgreSQL, four workers, the claim scheduler and
 the dashboard. **Workers begin processing queued batches immediately.**
 The command builds the collector for the existing [hourly cron job](#hourly-api-refresh).
 It runs at minute 17 of each hour while the Codespace is awake.
 
-Open **Ports → 8080 → Open in Browser**. Check the seven running containers
+Open **Ports → 8080 → Open in Browser**. Check the running containers
 with `docker compose ps` and the host scheduler with `sudo service cron status`.
+
+## Pipeline health
+
+Choose a private Grafana password in the root `.env` before first startup.
+Keep existing settings. See [.env.example](.env.example) for variable names.
+Run `docker compose up -d --build --scale worker=4` for normal operation.
+This connects workers to the project queue. The separate [viva lab](docs/viva-guide.md)
+is the safe place to test failures. It uses its own volumes, ports and synthetic inputs.
+
+| Open locally | Purpose |
+|---|---|
+| [Grafana](http://localhost:3000) | Sign in as admin with GF_SECURITY_ADMIN_PASSWORD. Overview opens first. |
+| [Prometheus](http://localhost:9090) | Inspect targets and queries |
+| [Pushgateway](http://localhost:9091) | Inspect last job reports |
+| [RabbitMQ](http://localhost:15672) | Sign in as atlas with ATLAS_PASSWORD |
+| [Claims](http://localhost:8080) | Use the Pipeline health link |
+
+In Codespaces forward these ports privately. Keep Pushgateway private since it accepts writes.
+After a collection and rebuild, run `python3 scripts/check_monitoring.py`.
+Use `--workers 1` for a one-worker stack. See [monitoring](docs/monitoring.md)
+for metric definitions, alerts and optional container charts.
 
 ## Overview
 
@@ -257,7 +278,7 @@ volume is pgdata. Standalone consumers accept DATABASE_URL or libpq PG*
 settings plus AMQP_URL and optional ATLAS_QUEUE (default atlas.batches).
 
 The commands below consume queued work. Pick the desired replica count.
-Unqualified Compose startup runs three workers, PostgreSQL and RabbitMQ.
+Unqualified Compose startup runs four workers, PostgreSQL and RabbitMQ.
 The one-shot ingest service has an explicit profile so worker startup
 does not collect live data. Existing commands targeting ingest by name
 still work.

@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../.."
+stack=scripts/demo/stack
+action=${1:-help}
+n=${2:-1}
+case "$action" in
+  burst|poison|replay|kill|restart|db-down|db-up|ai-down|ai-up|scale|compare) ;;
+  *) echo 'burst N | poison | replay | kill | restart | db-down | db-up | ai-down | ai-up | scale 1|4 | compare'; exit 2 ;;
+esac
+case "$n" in *[!0-9]*|'') exit 2;; esac
+test "$n" -ge 1 && test "$n" -le 500
+curl -fsS -u admin:demo-only -H 'Content-Type: application/json' \
+  -d "{\"tags\":[\"atlas-demo\"],\"text\":\"Demo: $action $n\"}" http://127.0.0.1:13000/api/annotations
+case "$action" in
+  burst|poison|replay) "$stack" run --rm --no-deps -T ingest python /demo/load.py "$action" "$n";;
+  kill) docker kill atlas-viva-worker-1;;
+  restart) docker restart atlas-viva-worker-1;;
+  db-down) "$stack" stop postgres;;
+  db-up) "$stack" start postgres;;
+  ai-down|ai-up)
+    mode=fail
+    if [ "$action" = ai-up ]; then mode=recover; fi
+    "$stack" exec -T stub python -c "import urllib.request; urllib.request.urlopen('http://localhost:9000/$mode',b'')"
+    "$0" burst 1;;
+  scale) case "$n" in 1|4) "$stack" up -d --no-deps --scale worker="$n" worker;; *) exit 2;; esac;;
+  compare)
+    for size in 1 4; do
+      "$0" scale "$size"
+      sleep 20
+      "$0" burst 50
+      until "$stack" exec -T rabbitmq rabbitmqctl -q list_queues name messages | grep -Eq '^demo[.]batches[[:space:]]+0$'; do sleep 3; done
+      sleep 65
+    done;;
+esac

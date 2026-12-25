@@ -1,0 +1,131 @@
+# Pipeline health
+
+Start with [Overview](http://localhost:3000). Compare online and expected workers,
+then waiting work and failed attempts. Inspect freshness before trusting the
+claims dashboard. The top timestamp is time since the last successful run.
+A missing report means the job has not reported to this gateway.
+
+| Board | How to read it |
+|---|---|
+| Overview | Compare rates over a full minute. Published includes replays and dead-letter publications. Ready depth is the direct backlog measurement. Inspect firing alerts and the browser delivery charts. |
+| Workers | Choose a replica. Busy is sampled, so short work can fall between scrapes. Check writes, skips, restarts and the distribution of durations. |
+| Queues | Ready messages wait for workers. Unacknowledged ones have been delivered. Redelivery after interruption is normal. |
+| Ingestion and sources | Compare the most recently reported source results with time since each success. A job can fail after a successful fetch. |
+| Data and database | Distinguish exporter health from PostgreSQL availability. Check connections, volumes and failure stages. |
+| AI enrichment | Distinguish optional provider activity from verified output. Zero both routes indicates no request yet. The scheduler owns this helper. |
+| Viva board | Match purple annotation times to replica counts, duplicate deliveries, stored records and recovery. See [the lab guide](viva-guide.md). |
+
+## Configuration
+
+Compose binds published ports to loopback. Keep port forwards private. Set
+GF_SECURITY_ADMIN_PASSWORD before first boot. The Grafana database retains
+that initial credential across restarts. GF_AUTH_ANONYMOUS_ENABLED defaults to
+false and only grants Viewer when enabled. Use EXPECTED_WORKERS for both the
+normal Compose count and alert baseline. A CLI scale override changes only the
+actual count. SCRAPE_SECONDS accepts integers 5–15. Rates use one minute or
+longer. Prometheus keeps up to 7 days or 1 GB and is limited to 512 MiB RAM.
+Job metrics are persisted every 30 seconds. One-shot pushes are best effort.
+Failed pushes log an event. An unconfirmed pending publication may complete
+without new fetches. Grouped source series retain the previous last success.
+Retire obsolete source groups explicitly when removing a source.
+
+Workers resolve Compose service replica names against their local IP at
+startup (project-worker-1 through 32), then try reverse lookup. Unknown
+identity is visible and fails validation. Prometheus discovers all replicas
+with Docker DNS. No Docker socket is needed in the default stack.
+Optional `docker compose --profile resources up -d cadvisor` mounts sensitive
+host paths including Docker's socket read-only. Use only on a trusted native
+Linux host. Desktop and WSL can omit container labels. Without it, two worker
+resource charts are intentionally empty. Database state uses the existing
+connection settings with a read-only session. The PostgreSQL exporter uses
+the existing database account. Restrict access to this private network.
+
+## Metric dictionary
+
+C means counter, G gauge and H histogram. Counter values reset on process
+restart. For histograms Prometheus also exposes bucket (le), sum and count.
+All worker series include worker. Infrastructure labels job and instance are
+implicit. The last column identifies the board or diagnostic use.
+
+| Metric | Type | Additional labels | Meaning | Board |
+|---|---|---|---|---|
+| batches_processed_total | C | — | Committed new batches acknowledged | Overview, Viva |
+| batches_failed_total | C | — | Unsuccessful attempts including retries | Overview |
+| batches_retried_total | C | — | Negative acknowledgements with requeue | Workers |
+| batches_dead_lettered_total | C | — | Confirmed dead-letter publications settled | Workers, diagnostics |
+| rows_written_total | C | — | Committed records inserted or updated | Workers |
+| records_skipped_total | C | reason | Invalid, duplicate in batch or older input | Workers |
+| checksum_failures_total | C | — | Size or digest mismatch attempts | Workers |
+| duplicate_deliveries_total | C | — | Already committed batch delivered again | Viva |
+| db_errors_total | C | — | Database exceptions | Workers |
+| worker_busy | G | — | One while handling a message | Workers |
+| worker_started_timestamp_seconds | G | — | Process start time | Workers |
+| worker_last_success_timestamp_seconds | G | — | Last successful new delivery, zero before first | Workers, diagnostics |
+| worker_info | G | version | Replica identity | Worker selector |
+| batch_processing_seconds | H | — | Delivery through settlement, including backoff | Workers, Overview |
+| ai_calls_total | C | model,status | Primary or fallback attempts and cached answers | AI |
+| ai_call_latency_seconds | H | — | Provider attempt duration | AI |
+| ai_503_total | C | — | Provider unavailable responses | AI |
+| ai_cache_hits_total | C | — | Cached answers reused | AI |
+| ai_rejected_total | C | reason | Verification rejected a returned answer | AI |
+| ai_daily_calls_used, ai_daily_cap | G | — | Committed request budget used and configured limit | AI |
+| ai_circuit_breaker_open | G | — | Breaker state for latest helper instance | AI |
+| ai_active_model | G | model | Last selected route | AI |
+| active_websocket_connections | G | — | Active WebSocket handlers | Overview |
+| websocket_messages_pushed_total | C | — | Refresh messages sent | Overview |
+| http_requests_total | C | route,status | Bounded route and status class | Overview |
+| http_request_duration_seconds | H | route | HTTP handler duration | Overview |
+| ingestion_last_run_timestamp_seconds, aggregation_last_run_timestamp_seconds | G | — | Most recent completed attempt | Job diagnostics |
+| ingestion_last_success_timestamp_seconds, aggregation_last_success_timestamp_seconds | G | — | Last successful job completion | Overview |
+| ingestion_last_run_success, aggregation_last_run_success | G | — | Latest result, one for success | Ingestion |
+| ingestion_duration_seconds, aggregation_duration_seconds | G | — | Latest job time | Ingestion |
+| fetch_success, fetch_duration_seconds, bytes_fetched | G | source | All requests succeeded, elapsed seconds and bytes in last source group | Ingestion |
+| fetch_last_success_timestamp_seconds | G | source | Latest successful source group | Ingestion |
+| batches_published, source_batches_published | G | — or source | Confirmed publication count per job or participating group. Never sum groups. | Ingestion |
+| claims_written, claims_insufficient_evidence | G | — | Retained claims and withheld subset | Data |
+| atlas_claims_last_run_seconds, atlas_claims_duration_seconds, atlas_claims_written, atlas_claims_failed | G | — | Legacy job compatibility values | Diagnostics |
+| pipeline_state_up | G | — | All read-only queries succeeded | Checker |
+| pipeline_batches, oldest_pending_batch_age_seconds | G | status or — | Batch totals and age since oldest pending retry update | Data, Ingestion |
+| pipeline_records | G | source,tier | Stored record count | Data, Viva |
+| pipeline_claims | G | domain | Retained claim count | Data |
+| pipeline_processing_errors | G | stage | Stored processing errors | Data |
+| expected_workers | G | — | Configured baseline | Overview, Viva |
+| up, pg_up | G | job | Scrape and database availability | Overview, Data |
+| pg_stat_activity_count, pg_database_size_bytes | G | datname and exporter dimensions | Connections and database size | Data |
+| pg_stat_database_xact_commit | C | datname | Committed transactions | Data |
+| rabbitmq_queue_messages, rabbitmq_queue_messages_ready, rabbitmq_queue_messages_unacked, rabbitmq_queue_consumers | G | queue,vhost | Main and dead queue occupancy and consumers | Queues, Overview |
+| rabbitmq_global_messages_received_total, rabbitmq_global_messages_delivered_total, rabbitmq_global_messages_acknowledged_total, rabbitmq_global_messages_redelivered_total | C | protocol and broker dimensions | Broker traffic | Queues, Viva |
+| grafana_alerting_alerts | G | state | Grafana alert instances | Overview, Viva |
+| container_cpu_usage_seconds_total, container_memory_working_set_bytes | C, G | Compose service and replica | Optional CPU time and memory | Workers |
+| pipeline:workers, pipeline:ready, pipeline:dead | recorded | — | Reachable workers, ready depth and quarantined depth | Overview, Viva |
+| pipeline:batches_per_minute, worker:batches_per_minute | recorded | — or worker | Successful throughput | Overview, Viva |
+| pipeline:error_ratio, queue:backlog_growth | recorded | — | Failed attempt fraction and ready depth slope | Overview, Queues |
+| worker:batch_p50_seconds, worker:batch_p95_seconds | recorded | worker | Median and 95th percentile durations | Diagnostics, Overview |
+
+## Alerts and changes
+
+Grafana evaluates every ten seconds. See the alerts list in
+[generate.py](../monitoring/generate.py) for thresholds, hold times and
+recovery notes. The internal webhook logs firing and resolved names to
+`docker compose logs state`. Staleness uses the last success or gateway
+startup when no success exists. No data from a stopped monitoring service
+can suppress an alert. Run the target checker separately. In this project
+pending means a database retry, not an untouched message in RabbitMQ.
+
+To add a metric, register it in the owning process registry, initialize
+bounded labels, update it at the existing success or failure boundary,
+and test exposition. Add a panel in the generator and document the unit.
+Run `python3 monitoring/generate.py`, commit the generated files and restart
+Grafana for alert changes. Restart Prometheus after editing rules. Validate
+with `docker compose exec prometheus promtool check config /tmp/prometheus.yml`,
+`docker compose exec prometheus promtool check rules /tmp/recording.yml`,
+`sh scripts/test_postgres.sh` and the checker. The checker uses all selector
+values and a 15-minute range for historical queries. Grafana's native alert
+list has no PromQL target.
+
+Reference configuration: [Prometheus discovery](https://prometheus.io/docs/prometheus/latest/configuration/configuration/),
+[Grafana file provisioning](https://grafana.com/docs/grafana/latest/alerting/set-up/provision-alerting-resources/file-provisioning/),
+[RabbitMQ metrics](https://www.rabbitmq.com/docs/prometheus),
+[Pushgateway](https://github.com/prometheus/pushgateway),
+[Postgres exporter](https://github.com/prometheus-community/postgres_exporter)
+and [cAdvisor](https://github.com/google/cadvisor).

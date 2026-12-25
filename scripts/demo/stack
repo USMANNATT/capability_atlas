@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../.."
+export PROM_PORT=19090 PUSH_PORT=19091 GRAFANA_PORT=13000 RABBIT_PORT=25673 WEB_PORT=18080
+export PGDATABASE=atlas PGUSER=atlas ATLAS_QUEUE=demo.batches EXPECTED_WORKERS=4
+export ATLAS_PASSWORD=demo-only PGPASSWORD=demo-only GF_SECURITY_ADMIN_PASSWORD=demo-only
+export PUSHGATEWAY_URL=http://pushgateway:9091 GF_AUTH_ANONYMOUS_ENABLED=false
+export COMPOSE_PROFILES="" COMPOSE_ENV_FILES=/dev/null
+exec docker compose --env-file /dev/null -p atlas-viva -f compose.yaml -f scripts/demo/compose.yaml "$@"
