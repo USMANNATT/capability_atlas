@@ -5,8 +5,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from atlas import clean, consumer, store
-from atlas.ingest import marker, save
+from atlas.workers import clean, consumer, store
+from atlas.ingestion.ingest import marker, save
 
 
 def make_zip(name="scores.csv"):

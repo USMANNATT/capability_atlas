@@ -9,7 +9,7 @@ import requests
 import yaml
 from psycopg.types.json import Jsonb
 
-from .clean import CONFIG, DOMAINS
+from atlas.workers.clean import CONFIG, DOMAINS
 
 REG = yaml.safe_load((CONFIG / "models.yaml").read_bytes())
 FAMILIES = REG["families"]

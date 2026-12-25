@@ -1,6 +1,5 @@
 **
 !requirements.txt
-!atlas/*.py
 !scripts/__init__.py
 !scripts/evidence_schema.py
 !config/*.yaml
@@ -9,3 +8,5 @@
 !web/*.html
 !web/*.css
 !web/*.js
+!atlas/*.py
+!atlas/**/*.py

@@ -12,6 +12,20 @@ including pytest. No host Python environment is required. Start with the
 [isolated checks](#isolated-verification) to avoid processing queued data.
 Only run the collection and worker commands when ready to use live inputs.
 
+## Where to start in atlas/
+
+| Folder | Responsibility | Read first |
+|---|---|---|
+| [ingestion](atlas/ingestion/) | Save raw bytes and publish a batch reference | [ingest.py](atlas/ingestion/ingest.py) |
+| [workers](atlas/workers/) | Consume a message, validate and clean data, commit to PostgreSQL | [consumer.py](atlas/workers/consumer.py), [store.py](atlas/workers/store.py), [clean.py](atlas/workers/clean.py) |
+| [aggregation](atlas/aggregation/) | Select models and build claims from assessments | [claims.py](atlas/aggregation/claims.py) |
+| [dashboard](atlas/dashboard/) | Serve the API and send WebSocket updates | [dashboard.py](atlas/dashboard/dashboard.py) |
+| [offline](atlas/offline/) | Run the older file-based examples used in notebooks | [worker.py](atlas/offline/worker.py) |
+
+[common.py](atlas/common.py) contains shared paths, timestamps and checksums.
+Use the Compose service names as before. Direct Python commands now include
+the folder name, for example `python -m atlas.workers.consumer`.
+
 ## Claims dashboard
 
 Use a recent Docker Compose with optional raw env files (2.30+). Configure
@@ -153,7 +167,7 @@ Each fresh batch requests 20 SWE-bench stories by date from HN Algolia,
 Firebase topstories and its first three items, 20 llm-agent repositories
 sorted by stars, the GitHub SWE-bench verified directory, Aider's raw
 polyglot leaderboard, and Epoch's benchmark_data.zip. Limits and URLs
-live in atlas/ingest.py. Only Firebase routing IDs are parsed. HTTP bodies
+live in atlas/ingestion/ingest.py. Only Firebase routing IDs are parsed. HTTP bodies
 are saved without content decoding, including the unopened ZIP. The client
 requests identity encoding. Each GET has 5 s connect and 60 s read inactivity
 timeouts. There is no pagination, redirect following or immediate retry.
@@ -200,7 +214,7 @@ durable processing. See the [PostgreSQL worker](#worker) for consumption and rec
 
 ## Worker
 
-The production service runs `atlas.consumer` from Dockerfile.worker.
+The production service runs `atlas.workers.consumer` from Dockerfile.worker.
 It uses only local staging, RabbitMQ and PostgreSQL. The older JSONL
 examples in the notebooks use a separate offline path and do not update
 the database.
@@ -449,7 +463,7 @@ and reconnect delays. A retry delay is in seconds.
   a queue message. Preserve the report as history. Never execute report contents.
 
 ```sh
-docker compose --profile workers run --rm -T --no-deps worker python -m atlas.replay BATCH_ID
+docker compose --profile workers run --rm -T --no-deps worker python -m atlas.offline.replay BATCH_ID
 ```
 
 ### Limits

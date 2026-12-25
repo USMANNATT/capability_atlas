@@ -8,11 +8,11 @@ from aiohttp import web
 import psycopg
 from psycopg.rows import dict_row
 
-from .helpers import FAMILIES, REG
-from .clean import DOMAINS
-from .store import migrate
+from atlas.aggregation.helpers import FAMILIES, REG
+from atlas.workers.clean import DOMAINS
+from atlas.workers.store import migrate
 
-WEB = Path(__file__).resolve().parents[1] / "web"
+WEB = Path(__file__).resolve().parents[2] / "web"
 
 
 def snapshot(db):

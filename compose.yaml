@@ -99,11 +99,11 @@ services:
     <<: *aggregate
     profiles: []
     restart: on-failure
-    command: ["python", "-m", "atlas.claims", "--schedule"]
+    command: ["python", "-m", "atlas.aggregation.claims", "--schedule"]
 
   dashboard:
     <<: *claims
-    command: ["python", "-m", "atlas.dashboard"]
+    command: ["python", "-m", "atlas.dashboard.dashboard"]
     restart: on-failure
     ports:
       - "127.0.0.1:8080:8080"

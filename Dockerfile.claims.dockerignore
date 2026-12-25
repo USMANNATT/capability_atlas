@@ -1,8 +1,9 @@
 **
 !requirements.txt
-!atlas/*.py
 !config/*.yaml
 !migrations/*.sql
 !web/*.html
 !web/*.css
 !web/*.js
+!atlas/*.py
+!atlas/**/*.py

@@ -7,7 +7,7 @@ import pika
 import psycopg
 import pytest
 
-from atlas import consumer, store
+from atlas.workers import consumer, store
 from test_clean import create_batch
 
 pytestmark = pytest.mark.skipif(os.getenv("ATLAS_ISOLATED_TEST") != "1",

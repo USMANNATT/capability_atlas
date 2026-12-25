@@ -9,7 +9,7 @@ from contextlib import redirect_stdout
 
 import pika
 
-from atlas import worker
+from atlas.offline import worker
 from test_worker import synthetic_batch
 
 

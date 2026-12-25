@@ -13,9 +13,9 @@ import zipfile
 from markdown_it import MarkdownIt
 import yaml
 
-from .common import digest
+from atlas.common import digest
 
-CONFIG = Path(__file__).resolve().parents[1] / "config"
+CONFIG = Path(__file__).resolve().parents[2] / "config"
 RULES = yaml.safe_load((CONFIG / "worker.yaml").read_bytes())
 EPOCH = yaml.safe_load((CONFIG / "epoch.yaml").read_bytes())
 LIMIT = RULES["limits"]

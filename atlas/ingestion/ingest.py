@@ -9,7 +9,7 @@ from uuid import uuid4
 import pika
 import requests
 
-from .common import DATA, UA, digest, now
+from atlas.common import DATA, UA, digest, now
 
 FIREBASE = "https://hacker-news.firebaseio.com/v0"
 GITHUB = "https://api.github.com"

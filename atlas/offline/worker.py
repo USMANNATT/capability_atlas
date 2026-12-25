@@ -16,9 +16,9 @@ import zlib
 import pika
 import yaml
 
-from .common import DATA, digest
-from .ingest import SOURCES, marker, sync_directory
-from .transform import rows
+from atlas.common import DATA, digest
+from atlas.ingestion.ingest import SOURCES, marker, sync_directory
+from atlas.offline.transform import rows
 
 
 class InvalidBatch(ValueError):

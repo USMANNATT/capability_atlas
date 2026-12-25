@@ -11,9 +11,9 @@ import time
 import pika
 import psycopg
 
-from .clean import LIMIT
-from .common import DATA
-from .store import envelope, migrate, process
+from atlas.workers.clean import LIMIT
+from atlas.common import DATA
+from atlas.workers.store import envelope, migrate, process
 
 WORKER = os.getenv("WORKER_ID") or socket.gethostname()
 

@@ -2,8 +2,11 @@ FROM python:3.12-slim
 WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-COPY atlas/__init__.py atlas/common.py atlas/clean.py atlas/store.py atlas/helpers.py atlas/claims.py atlas/dashboard.py ./atlas/
+COPY atlas/__init__.py atlas/common.py ./atlas/
+COPY atlas/workers/*.py ./atlas/workers/
+COPY atlas/aggregation/*.py ./atlas/aggregation/
+COPY atlas/dashboard/*.py ./atlas/dashboard/
 COPY config/*.yaml ./config/
 COPY migrations/*.sql ./migrations/
 COPY web/ ./web/
-CMD ["python","-m","atlas.claims"]
+CMD ["python","-m","atlas.aggregation.claims"]

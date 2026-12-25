@@ -10,10 +10,10 @@ import psycopg
 from psycopg.types.json import Jsonb
 import yaml
 
-from .clean import LIMIT, RULES, clean_batch, source_for, check, utc
-from .common import digest
+from atlas.workers.clean import LIMIT, RULES, clean_batch, source_for, check, utc
+from atlas.common import digest
 
-MIGRATIONS = Path(__file__).resolve().parents[1] / "migrations"
+MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations"
 
 
 def migrate(db):

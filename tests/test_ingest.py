@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 import pytest
 import requests
 
-from atlas import ingest
+from atlas.ingestion import ingest
 
 RAW = b"\xef\xbb\xbfraw,\xff\x00\r\nraw,\xff\x00\r\n"
 ZIP = b"PK\x03\x04\x00\xffuntouched"

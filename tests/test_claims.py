@@ -10,7 +10,9 @@ import psycopg
 import pytest
 import requests
 
-from atlas import claims, dashboard, helpers, store
+from atlas.aggregation import claims, helpers
+from atlas.dashboard import dashboard
+from atlas.workers import store
 
 
 @pytest.fixture(autouse=True)

@@ -11,9 +11,9 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 import requests
 
-from .clean import DOMAINS, domain_for
-from .helpers import FAMILIES, REG, Helper, ai_match, match
-from .store import migrate
+from atlas.workers.clean import DOMAINS, domain_for
+from atlas.aggregation.helpers import FAMILIES, REG, Helper, ai_match, match
+from atlas.workers.store import migrate
 
 SCHEDULE = REG["schedule"]
 INPUT = """

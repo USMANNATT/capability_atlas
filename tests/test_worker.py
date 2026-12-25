@@ -6,7 +6,8 @@ import zipfile
 
 import pytest
 
-from atlas import ingest, worker
+from atlas.ingestion import ingest
+from atlas.offline import worker
 
 
 @pytest.fixture
@@ -198,7 +199,7 @@ def test_reconnect_after_outage(sample, monkeypatch):
 
 
 def test_offline_recovery_after_quarantine(sample, monkeypatch):
-    from atlas.replay import replay
+    from atlas.offline.replay import replay
 
     _, key, staging, output = sample
     monkeypatch.setattr(worker.pika, "BlockingConnection", MagicMock(side_effect=AssertionError))

@@ -3,8 +3,8 @@ import argparse
 import json
 import re
 
-from .common import DATA
-from .worker import process
+from atlas.common import DATA
+from atlas.offline.worker import process
 
 
 def replay(key, staging, output):
