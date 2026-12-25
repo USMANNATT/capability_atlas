@@ -1,5 +1,24 @@
 # City Pulse · Capability Atlas
 
+## Start the project after reopening Codespaces
+
+Run this in the VS Code terminal from the project root, with `ATLAS_PASSWORD`
+and `PGPASSWORD` set in the root `.env` file.
+
+```bash
+docker compose build ingest && docker compose up -d --build --wait && sudo service cron start
+```
+
+This starts RabbitMQ, PostgreSQL, three workers, the claim scheduler and
+the dashboard. **Workers begin processing queued batches immediately.**
+The command builds the collector for the existing [hourly cron job](#hourly-api-refresh).
+It runs at minute 17 of each hour while the Codespace is awake.
+
+Open **Ports → 8080 → Open in Browser**. Check the seven running containers
+with `docker compose ps` and the host scheduler with `sudo service cron status`.
+
+## Overview
+
 One scheduled collector saves untouched HTTP responses and CSV files.
 RabbitMQ distributes batch references to workers, which validate and
 transform the files and commit results to PostgreSQL.
