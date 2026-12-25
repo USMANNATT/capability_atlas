@@ -9,7 +9,7 @@ from uuid import uuid4
 import pika
 import requests
 
-from atlas.common import DATA, UA, digest, now
+from atlas.common import DATA, UA, digest, discovery_searches, now
 
 FIREBASE = "https://hacker-news.firebaseio.com/v0"
 GITHUB = "https://api.github.com"
@@ -25,6 +25,11 @@ SOURCES = {
         "aider/website/_data/polyglot_leaderboard.yml"),
     "benchmark_data.zip": "https://epoch.ai/data/benchmark_data.zip",
 }
+
+for filename, _, base, query in discovery_searches():
+    params = ({"query": query, "tags": "story", "hitsPerPage": 10}
+              if base == "algolia.json" else {"q": query, "sort": "updated", "per_page": 10})
+    SOURCES[filename] = SOURCES[base].split("?")[0] + "?" + urlencode(params)
 
 
 def sync_directory(directory):

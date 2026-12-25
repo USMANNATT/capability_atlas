@@ -1,0 +1,9 @@
+web_development:
+  hn: "AI web development"
+  github: "AI topic:web-development"
+game_development:
+  hn: "AI game development"
+  github: "AI topic:game-development"
+math_reasoning:
+  hn: "AI math reasoning"
+  github: "AI topic:math-reasoning"

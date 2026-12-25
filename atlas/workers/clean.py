@@ -13,13 +13,19 @@ import zipfile
 from markdown_it import MarkdownIt
 import yaml
 
-from atlas.common import digest
+from atlas.common import digest, discovery_searches
 
 CONFIG = Path(__file__).resolve().parents[2] / "config"
 RULES = yaml.safe_load((CONFIG / "worker.yaml").read_bytes())
 EPOCH = yaml.safe_load((CONFIG / "epoch.yaml").read_bytes())
 LIMIT = RULES["limits"]
 DOMAINS = yaml.safe_load((CONFIG / "domains.yaml").read_bytes())
+SEARCH_FIELDS = {}
+for filename, field, base, _ in discovery_searches():
+    if field not in DOMAINS:
+        raise ValueError(f"Unknown discovery field: {field}")
+    RULES["files"][filename] = RULES["files"][base]
+    SEARCH_FIELDS[filename] = field
 MARKDOWN = MarkdownIt("commonmark")
 
 
@@ -186,6 +192,10 @@ def normalize(source, row, meta, member=None, license_hint=None):
           "missing or invalid source URL")
     domain = domain_for(" ".join(filter(None, [title, text, member, *(
         details.get("topics") or [])])))
+    if tier == "community" and meta["path"] in SEARCH_FIELDS:
+        # Search context groups discussion only. It cannot create an assessment.
+        details["search_field"] = SEARCH_FIELDS[meta["path"]]
+        domain = domain or details["search_field"]
     record = dict(source=source, source_id=key, source_url=url, title=title, clean_text=text,
                   source_tier=tier, published_at=utc(fields.get("published_at")),
                   evidence_status=status, domain=domain, details=details,

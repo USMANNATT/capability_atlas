@@ -13,3 +13,13 @@ def now():
 
 def digest(body):
     return hashlib.sha256(body).hexdigest()
+
+
+def discovery_searches():
+    """Share staged filenames and field keys between producer and consumers."""
+    import yaml
+
+    path = Path(__file__).resolve().parents[1] / "config/discovery.yaml"
+    for field, queries in yaml.safe_load(path.read_bytes()).items():
+        yield f"algolia-{field}.json", field, "algolia.json", queries["hn"]
+        yield f"repositories-{field}.json", field, "repositories.json", queries["github"]

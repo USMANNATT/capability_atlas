@@ -140,3 +140,27 @@ def test_envelope_rejects_traversal():
     key = "a"*32
     with pytest.raises(ValueError):
         store.envelope(json.dumps({"batch_id":key,"manifest":"../manifest.json"}), key)
+
+
+@pytest.mark.parametrize("field", ["web_development", "game_development", "math_reasoning"])
+def test_field_searches(field):
+    from atlas.ingestion.ingest import SOURCES
+    payloads = []
+    for prefix, envelope in [
+        ("algolia", {"hits": [{"objectID": "12", "title": "AI tools"}]}),
+        ("repositories", {"items": [{"full_name": "AI/tools", "html_url": "https://example.org"}]}),
+    ]:
+        path = f"{prefix}-{field}.json"
+        meta = dict(path=path, fetched_at="2026-01-01", url=SOURCES[path])
+        assert field.split("_")[0] in meta["url"]
+        payloads.append((clean.source_for(path), meta, json.dumps(envelope).encode()))
+    rows, errors, seen = clean.clean_batch(payloads)
+    assert not errors and seen == len(rows) == 2
+    for record, assessment in rows.values():
+        assert record["domain"] == field and assessment is None
+
+
+def test_benchmark_fields():
+    for member in ["frontiermath_tier_4.csv", "math_level_5.csv", "gsm8k_external.csv"]:
+        assert clean.domain_for(member) == "math_reasoning"
+    assert clean.domain_for("mystery_game_puzzles.csv") is None

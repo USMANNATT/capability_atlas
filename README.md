@@ -185,7 +185,13 @@ Each fresh batch requests 20 SWE-bench stories by date from HN Algolia,
 Firebase topstories and its first three items, 20 llm-agent repositories
 sorted by stars, the GitHub SWE-bench verified directory, Aider's raw
 polyglot leaderboard, and Epoch's benchmark_data.zip. Limits and URLs
-live in atlas/ingestion/ingest.py. Only Firebase routing IDs are parsed. HTTP bodies
+live in atlas/ingestion/ingest.py. The same hourly batch also requests up to
+10 Hacker News stories and 10 recently updated GitHub repositories per field
+for web development, game development and math reasoning. Edit
+[discovery.yaml](config/discovery.yaml) to tune these searches. The six requests
+use the existing HTTP failure policy and share one batch message. Update workers
+before rebuilding the scheduled collector so the new filenames are recognized.
+Only Firebase routing IDs are parsed. HTTP bodies
 are saved without content decoding, including the unopened ZIP. The client
 requests identity encoding. Each GET has 5 s connect and 60 s read inactivity
 timeouts. There is no pagination, redirect following or immediate retry.

@@ -3,3 +3,4 @@
 !tests/test_ingest.py
 !atlas/*.py
 !atlas/ingestion/*.py
+!config/discovery.yaml

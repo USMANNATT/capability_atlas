@@ -49,7 +49,7 @@ def test_batch(setup):
         path = staging / event["manifest"]
         manifest = json.loads(path.read_bytes())
         assert manifest["batch_id"] == event["batch_id"] == message["properties"].message_id
-        assert len(manifest["files"]) == 10
+        assert len(manifest["files"]) == 16
         assert manifest["files"][-1]["inbox_name"] == "new.CSV"
         for entry in manifest["files"]:
             body = (path.parent / entry["path"]).read_bytes()
@@ -62,7 +62,7 @@ def test_batch(setup):
 
     channel.basic_publish.side_effect = check_staged
     ingest.run(staging, inbox)
-    assert http.call_count == 9
+    assert http.call_count == 15
     assert [c.args[0].split("/")[-1] for c in http.call_args_list[2:5]] == [
         "7.json", "8.json", "9.json"]
     channel.queue_declare.assert_called_once_with(queue="test.batches", durable=True)

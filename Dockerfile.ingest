@@ -2,6 +2,7 @@ FROM python:3.12-slim AS ingestion
 WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
+COPY config/discovery.yaml ./config/
 COPY atlas/__init__.py atlas/common.py ./atlas/
 COPY atlas/ingestion/*.py ./atlas/ingestion/
 CMD ["python", "-m", "atlas.ingestion.ingest"]
