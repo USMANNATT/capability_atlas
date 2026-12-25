@@ -57,14 +57,9 @@ function drawer(card, ids, label) {
   byId('drawer').showModal();
   byId('drawer').scrollTop = 0;
 }
-function makeCard(family, company, c) {
+function makeCard(company, c) {
   const card = el('article');
   card.append(el('div',company,'eyebrow'));
-  if (!c || c.status !== 'ready') {
-    card.append(el('h2',family),el('p','Not enough evidence yet','muted'));
-    if (c) card.append(button('View available evidence',()=>drawer(c),'link'));
-    return card;
-  }
   const facts = c.facts;
   const open = (text,ids) => button(text,()=>drawer(c,ids,text),'link');
   const title = el('h2');
@@ -73,7 +68,7 @@ function makeCard(family, company, c) {
   if (c.text_source==='ai') card.append(el('span','AI-written','badge'));
   for (const b of facts.benchmarks) {
     const block = el('div',null,'score');
-    block.append(open(b.benchmark,c.evidence.filter(e=>e.benchmark===b.benchmark).map(e=>e.record_id)),el('p',b.metric,'muted'));
+    block.append(open(words(b.benchmark.replace(/\.csv$/,'')),c.evidence.filter(e=>e.benchmark===b.benchmark).map(e=>e.record_id)),el('p',words(b.metric || 'Score'),'muted'));
     function stat(label,value,ids) {
       const line=el('p',label);
       line.append(value==null ? el('span','unknown','muted') : open(number(value),ids));
@@ -81,6 +76,7 @@ function makeCard(family, company, c) {
     }
     for (const tier of ['independent','vendor']) {
       const best=b[tier+'_best'], trend=b[tier+'_trend'];
+      if (!best && !trend) continue;
       const name=tier==='vendor'?'Vendor-reported':'Independent';
       stat(name+' best',best?.score,[best?.record_id]);
       if (best?.date) block.append(open(when(best.date),[best.record_id]));
@@ -96,21 +92,70 @@ function makeCard(family, company, c) {
   card.append(footer);
   return card;
 }
+const labels = {
+  web_development: 'Web development', game_development: 'Game development',
+  bug_fixing: 'Bug fixing', agents_general: 'AI agents',
+  math_reasoning: 'Math reasoning', other: 'Other fields'
+};
+
+function feed(source, title) {
+  const column = el('section');
+  column.append(el('h3', title));
+  const items = data.community[selected].filter(item => item.source === source);
+  for (const item of items) {
+    const row = el('div', null, 'story');
+    const link = el('a', item.title);
+    if (/^https?:\/\//i.test(item.source_url)) {
+      link.href = item.source_url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+    }
+    row.append(link, el('small', item.published_at ? 'Published '+when(item.published_at)
+      : 'Collected '+when(item.collected_at)));
+    column.append(row);
+  }
+  if (!items.length) column.append(el('p','No matching links collected yet.', 'muted'));
+  return column;
+}
+
 function render() {
+  const label = labels[selected] || words(selected);
   byId('domains').replaceChildren(...Object.keys(data.domains).map(d=>{
-    const b=button(words(d),()=>{selected=d;render()});
+    const b=button(labels[d] || words(d),()=>{selected=d;render();byId('domains').querySelector('[aria-pressed=true]').focus()});
     b.setAttribute('aria-pressed',String(d===selected));
+    if (data.domains[d].some(c=>c.status==='ready')) {
+      b.append(el('span','Results','pill'));
+    }
     return b;
   }));
-  byId('cards').replaceChildren(...Object.entries(data.families).map(([family,company])=>
-    makeCard(family,company,data.domains[selected].find(c=>c.family===family))));
+  const ready = data.domains[selected].filter(c => c.status === 'ready');
+  byId('field').textContent = label + ' · Model results';
+  byId('rule').textContent = 'Each family shows its newest version with at least '+
+    data.minimum+' supporting evaluation records. Select a result to see the sources.';
+  byId('cards').replaceChildren(...ready.map(c=>makeCard(data.families[c.family],c)));
+  const waiting = byId('waiting');
+  waiting.replaceChildren();
+  if (!ready.length) {
+    waiting.append(el('strong','No model meets the evidence requirement yet.'),
+      el('p','Browse community links below or choose a field marked “Results”.','muted'));
+  }
+  const missing = Object.keys(data.families).filter(f=>!ready.some(c=>c.family===f));
+  if (missing.length) {
+    waiting.append(el('span','Awaiting evidence','muted'));
+    for (const family of missing) {
+      const c = data.domains[selected].find(item=>item.family===family);
+      waiting.append(c ? button(family+' · View evidence',()=>drawer(c),'link') : el('span',family));
+    }
+  }
+  byId('activity').textContent = label + ' · Projects and discussions';
+  byId('feeds').replaceChildren(feed('github','GitHub repositories'),feed('hn','Hacker News stories'));
   byId('topics').replaceChildren(...data.trending.map(t=>button(t.topic+' · '+t.mentions,()=>{
     byId('sources').replaceChildren(el('h2',t.topic),el('p','Community mentions only'),...t.evidence.map(sourceRow));
     byId('drawer').showModal();
   })));
   if (!data.trending.length) byId('topics').append(el('p','No community mentions yet.'));
   const run=data.last_run;
-  byId('fresh').textContent=run ? (run.failed?'Last run failed · ':'Last run · ')+new Date(run.finished_at).toLocaleString() : 'Waiting for the first run';
+  byId('fresh').textContent=run ? (run.failed?'Results refresh failed · ':'Results updated · ')+new Date(run.finished_at).toLocaleString() : 'Waiting for the first run';
 }
 async function refresh() {
   try {

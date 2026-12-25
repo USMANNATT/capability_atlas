@@ -54,10 +54,26 @@ def snapshot(db):
               WHEN domain IS NOT NULL THEN jsonb_build_array(domain)
               ELSE '[]'::jsonb END) topic
             WHERE source_tier='community' GROUP BY topic ORDER BY mentions DESC,topic""").fetchall()
+        community = {name: [] for name in DOMAINS}
+        for item in cur.execute("""
+            WITH recent AS (
+              SELECT coalesce(details->>'search_field',domain) AS field,
+                     source,title,source_url,published_at,collected_at,
+                     row_number() OVER (
+                       PARTITION BY coalesce(details->>'search_field',domain), source
+                       ORDER BY published_at DESC NULLS LAST, collected_at DESC, record_id DESC
+                     ) AS position
+              FROM records WHERE source_tier='community' AND source IN ('hn','github')
+            )
+            SELECT field,source,title,source_url,published_at,collected_at
+            FROM recent WHERE position <= 4 ORDER BY source,position"""):
+            field = item.pop("field")
+            if field in community:
+                community[field].append(item)
         domains = {name:[] for name in DOMAINS}
         for card in cards.values():
             domains[card["domain"]].append(card)
-        return dict(domains=domains, families={k:v["company"] for k,v in FAMILIES.items()},
+        return dict(domains=domains, community=community, families={k:v["company"] for k,v in FAMILIES.items()},
                     minimum=REG["min_evidence"],trending=trending, last_run=run)
 
 

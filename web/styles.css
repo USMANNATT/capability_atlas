@@ -36,3 +36,15 @@ dialog::backdrop{background:#092b3d70}
 dialog>.bar{position:sticky;top:0;background:white}
 .source{padding:1rem 0;border-top:1px solid var(--line)}
 @media(max-width:550px){.bar{flex-wrap:wrap;gap:.25rem;padding:.6rem 0}nav button{font-size:.88rem}}
+.pill{display:inline-block;margin-left:.55rem;background:#d8f2ea;color:#135846;padding:.08rem .45rem;border-radius:1rem;font-size:.74rem;font-weight:650}
+#cards:not(:empty){margin-top:1rem}
+#waiting:not(:empty){margin:1rem 0;padding:1rem 1.25rem;border-left:4px solid var(--teal);border-radius:0 12px 12px 0;background:white}
+#waiting span,#waiting button{display:inline-block;margin:.35rem 1rem .25rem 0;font-size:.9rem}
+#feeds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:1rem;margin:1rem 0}
+#feeds section{background:white;padding:.6rem 1.2rem;border-radius:12px;min-width:0}
+#feeds h3{font-size:1rem}
+.story{padding:.75rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.story small{display:block;margin-top:.2rem}
+.story a{text-underline-offset:3px;font-weight:550}
+summary{cursor:pointer;color:var(--teal);font-weight:600}
+#topics{margin-top:1rem}

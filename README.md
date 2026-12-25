@@ -49,17 +49,16 @@ the folder name, for example `python -m atlas.workers.consumer`.
 Use a recent Docker Compose with optional raw env files (2.30+). Configure
 ATLAS_PASSWORD and PGPASSWORD in the root private .env as described below.
 The default stack starts the broker, database, workers, claim scheduler and
-dashboard. It consumes queued data. Run the ingestion command only when
-you want a fresh collection.
+dashboard. Workers consume queued data. To update an existing Codespace
+between hourly runs, update consumers first, then build the one-shot image.
 
 ```sh
-docker compose --profile jobs build
-docker compose up -d
-docker compose run --rm ingest
-docker compose run --rm --no-deps aggregate
+docker compose up -d --no-deps --build --wait worker claim-scheduler dashboard
+docker compose build ingest
 ```
 
-Wait for the worker's done log before a manual rebuild. The scheduler checks
+The existing cron job collects at minute 17. Opening the dashboard never
+triggers ingestion. The claim scheduler checks
 for completed batches every 20 seconds and refreshes at least hourly.
 For host scheduling instead, stop claim-scheduler and use
 [the minute-27 fragment](cron/atlas-claims.crontab) with your checkout
@@ -71,6 +70,13 @@ in Codespaces. GET /api/claims returns the grouped snapshot, supporting
 records, other versions, community topics and last run. /ws sends a
 refresh event after commit. Choose a score, date or count to inspect
 the contributing evidence. The API is intended for local access.
+
+Fields marked **Results** have at least one qualifying model. The API also
+returns `community[field]` with up to four GitHub links and four Hacker News
+links per field. Searches are grouped by query when available. These links
+never count as evaluations. Math reasoning includes FrontierMath, GSM8K,
+AIME and Math Level 5 from the existing Epoch download. Web and game searches
+can return projects even when no eligible benchmark is available.
 
 ### Claim selection
 
@@ -84,7 +90,7 @@ take precedence. Missing labels stay unknown unless resolved by a helper.
 Each domain and family gets the highest numeric version with at least two
 distinct supporting records by default. Ties prefer more evidence then a
 stable version label. Unqualified families with evidence retain a withheld
-claim for the newest candidate. Empty families only get a placeholder.
+claim for the newest candidate. Families awaiting evidence share a single summary.
 Stored alternatives stay available in the evidence drawer. Only vendor and
 independent assessments contribute. Community topics count distinct records.
 

@@ -10,13 +10,23 @@
 <header><div class="wrap bar"><strong><span class="symbol">◈</span> Capability Atlas</strong>
 <span id="fresh" role="status">Connecting…</span></div></header>
 <main class="wrap">
-<p class="eyebrow">Model evaluations</p>
-<h1>What do the sources report?</h1>
-<p class="intro">Choose a domain to see the newest model in each family with enough evidence. Open a result to check its sources.</p>
-<nav id="domains" aria-label="Choose a domain"></nav>
-<section id="cards" aria-live="polite"></section>
-<aside><div class="eyebrow">Community mentions</div><h2>What people are talking about, not what AI can do.</h2>
-<div id="topics"></div></aside>
+<p class="eyebrow">Field explorer</p>
+<h1>How do AI models perform?</h1>
+<p class="intro">Pick a field to compare model results and explore related projects and discussions.</p>
+<nav id="domains" aria-label="Choose a field"></nav>
+<section aria-live="polite">
+<h2 id="field"></h2>
+<p id="rule" class="muted"></p>
+<div id="cards"></div>
+<div id="waiting"></div>
+</section>
+<aside>
+<div class="eyebrow">Community activity · Hourly searches</div>
+<h2 id="activity"></h2>
+<p class="muted">These links help you explore the field. They don’t count toward model results.</p>
+<div id="feeds"></div>
+<details><summary>Popular topics across all fields</summary><div id="topics"></div></details>
+</aside>
 </main>
 <dialog id="drawer"><div class="bar"><strong>Evidence</strong><form method="dialog"><button aria-label="Close evidence">Close ×</button></form></div>
 <div id="sources"></div></dialog>

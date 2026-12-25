@@ -139,7 +139,11 @@ def test_database_and_websocket(monkeypatch):
         rebuild()
         assert original==snapshot()
         assert not db.execute("SELECT * FROM claims LEFT JOIN claim_evidence USING(claim_id) WHERE record_id IS NULL").fetchall()
+        db.execute("UPDATE records SET source='hn' WHERE source_tier='community'")
         result=dashboard.snapshot(db)
+        story, = result["community"]["bug_fixing"]
+        assert story["title"] == "Claude 5" and story["source"] == "hn"
+        assert result["community"]["math_reasoning"] == []
         topic, = result["trending"]
         assert (topic["topic"],topic["mentions"]) == ("tools",1)
         assert len(topic["evidence"]) == 1
@@ -159,7 +163,9 @@ def test_database_and_websocket(monkeypatch):
                 assert res.status == 200
                 payload = await res.json()
                 assert len(payload["domains"]["bug_fixing"][0]["evidence"]) == 2
-                assert (await client.get("/")).status == 200
+                assert payload["community"]["bug_fixing"][0]["title"] == "Claude 5"
+                page = await client.get("/")
+                assert page.status == 200 and 'id="feeds"' in await page.text()
                 assert (await client.get("/assets/cards.js")).status == 200
                 await ws.close()
         asyncio.run(websocket())
