@@ -1,0 +1,2 @@
+# Alternative to claim-scheduler. Run as the Docker user after building aggregate.
+27 * * * * cd /workspaces/city-pulse && /usr/bin/docker compose run --rm -T --no-deps --pull never aggregate

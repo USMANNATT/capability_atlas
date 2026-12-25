@@ -1,0 +1,63 @@
+# Unique source_file / score_column pairs from the staged benchmark metadata.
+adversarial_nli_external.csv: Score
+aider_polyglot_external.csv: Percent correct
+apex_agents_external.csv: Pass@1 score
+arc_agi_2_external.csv: Score
+arc_agi_external.csv: Score
+arc_ai2_external.csv: Challenge score
+balrog_external.csv: Average progress
+bbh_external.csv: Average
+cad_eval_external.csv: Overall pass (%)
+chess_puzzles.csv: Best score (across scorers)
+cl_bench_external.csv: Overall
+cl_bench_life_external.csv: Overall
+critpt_v2_external.csv: Accuracy
+cybench_external.csv: Unguided % Solved
+deepresearchbench_external.csv: Average score
+dtbench_external.csv: Accuracy
+ebr_bench.csv: Best score (across scorers)
+epoch_capabilities_index/eci_scores.csv: eci
+epoch_capabilities_index/processed_data_for_eci.csv: performance
+exploitbench_external.csv: Mean capability
+fictionlivebench_external.csv: 16k token score
+frontiercode_external.csv: Main score
+frontiermath.csv: Best score (across scorers)
+frontiermath_tier_4.csv: Best score (across scorers)
+frontiermath_tier_4_v2.csv: Best score (across scorers)
+frontiermath_tiers_1_3_v2.csv: Best score (across scorers)
+frontierswe_external.csv: Score
+furniture_assembly.csv: Best score (across scorers)
+gdpval_external.csv: Win Rate (%)
+geobench_external.csv: ACW Country %
+gpqa_diamond.csv: Best score (across scorers)
+gsm8k_external.csv: EM
+gso_external.csv: Score OPT@1
+hella_swag_external.csv: Overall accuracy
+lambada_external.csv: Score
+lmca_external.csv: Score
+math_level_5.csv: Best score (across scorers)
+mazebench_external.csv: Score
+metr_time_horizons_external.csv: average_score
+mirrorcode.csv: Best score (across scorers)
+mmlu_external.csv: EM
+mystery_game_puzzles.csv: Best score (across scorers)
+open_book_qa_external.csv: Accuracy
+os_world_external.csv: Score
+osworld_2_external.csv: Binary accuracy
+otis_mock_aime_2024_2025.csv: Best score (across scorers)
+piqa_external.csv: Score
+posttrainbench_external.csv: Average (%)
+proofbench_external.csv: Accuracy
+rli_external.csv: Score
+simplebench_external.csv: Score (AVG@5)
+simpleqa_verified.csv: Best score (across scorers)
+spireclimb.csv: Best score (across scorers)
+superglue_external.csv: Score
+surface_evolver_bench_external.csv: Mean score
+terminalbench_external.csv: Accuracy mean
+the_agent_company_external.csv: '% Resolved'
+trivia_qa_external.csv: EM
+vpct_external.csv: Correct
+weirdml_external.csv: Accuracy
+weirdml_v3_external.csv: Max performance
+wino_grande_external.csv: Accuracy

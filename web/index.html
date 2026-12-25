@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capability Atlas · Evidence by domain</title>
+<link rel="stylesheet" href="/assets/styles.css">
+<script defer src="/assets/cards.js"></script>
+</head>
+<body>
+<header><div class="wrap bar"><strong><span class="symbol">◈</span> Capability Atlas</strong>
+<span id="fresh" role="status">Connecting…</span></div></header>
+<main class="wrap">
+<p class="eyebrow">Model evaluations</p>
+<h1>What do the sources report?</h1>
+<p class="intro">Choose a domain to see the newest model in each family with enough evidence. Open a result to check its sources.</p>
+<nav id="domains" aria-label="Choose a domain"></nav>
+<section id="cards" aria-live="polite"></section>
+<aside><div class="eyebrow">Community mentions</div><h2>What people are talking about, not what AI can do.</h2>
+<div id="topics"></div></aside>
+</main>
+<dialog id="drawer"><div class="bar"><strong>Evidence</strong><form method="dialog"><button aria-label="Close evidence">Close ×</button></form></div>
+<div id="sources"></div></dialog>
+</body></html>

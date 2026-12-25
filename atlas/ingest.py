@@ -1,0 +1,151 @@
+"""One raw batch per invocation, with a filesystem outbox on shared storage."""
+import fcntl
+import json
+import os
+from pathlib import Path
+from urllib.parse import urlencode
+from uuid import uuid4
+
+import pika
+import requests
+
+from .common import DATA, UA, digest, now
+
+FIREBASE = "https://hacker-news.firebaseio.com/v0"
+GITHUB = "https://api.github.com"
+SOURCES = {
+    "algolia.json": "https://hn.algolia.com/api/v1/search_by_date?" + urlencode(
+        {"query": "SWE-bench", "tags": "story", "hitsPerPage": 20}),
+    "topstories.json": FIREBASE + "/topstories.json",
+    "repositories.json": GITHUB + "/search/repositories?" + urlencode(
+        {"q": "llm-agent", "sort": "stars", "per_page": 20}),
+    "verified.json": GITHUB + "/repos/swe-bench/experiments/contents/evaluation/verified",
+    "polyglot_leaderboard.yml": (
+        "https://raw.githubusercontent.com/Aider-AI/aider/main/"
+        "aider/website/_data/polyglot_leaderboard.yml"),
+    "benchmark_data.zip": "https://epoch.ai/data/benchmark_data.zip",
+}
+
+
+def sync_directory(directory):
+    fd = os.open(directory, os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def save(path, body):
+    with path.open("xb") as output:
+        output.write(body)
+        output.flush()
+        os.fsync(output.fileno())
+    return dict(path=path.name, bytes=len(body), checksum=digest(body), fetched_at=now())
+
+
+def marker(path, value):
+    temporary = path.with_name("." + uuid4().hex)
+    save(temporary, json.dumps(value, indent=2).encode())
+    os.replace(temporary, path)
+    sync_directory(path.parent)
+
+
+def fetch(batch, name, url):
+    headers = {"User-Agent": UA, "Accept-Encoding": "identity"}
+    if url.startswith(GITHUB + "/") and os.getenv("GITHUB_TOKEN"):
+        headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
+    with requests.get(url, headers=headers, stream=True, timeout=(5, 60),
+                      allow_redirects=False) as response:
+        body = response.raw.read(decode_content=False)
+        meta = save(batch / name, body)
+        meta.update(url=url, status=response.status_code,
+                    content_type=response.headers.get("Content-Type"),
+                    content_encoding=response.headers.get("Content-Encoding"))
+        if response.status_code != 200:
+            marker(batch / "http-error.json", meta)
+            raise RuntimeError(f"{name}: HTTP {response.status_code}")
+        return meta
+
+
+def collect(batch, inbox, seen):
+    files = []
+    for name, url in SOURCES.items():
+        files.append(fetch(batch, name, url))
+        if name == "topstories.json":
+            # Only inspect IDs for request routing. Never rewrite the payload.
+            ids = json.loads((batch / name).read_bytes())
+            if not isinstance(ids, list) or not ids:
+                raise ValueError("expected Firebase story IDs")
+            for index, item in enumerate(ids[:3]):
+                if type(item) is not int or item <= 0:
+                    raise ValueError("invalid Firebase story ID")
+                files.append(fetch(batch, f"story-{index}.json", f"{FIREBASE}/item/{item}.json"))
+
+    for path in sorted(inbox.iterdir()):
+        if path.suffix.lower() != ".csv" or path.is_symlink() or not path.is_file():
+            continue
+        body = path.read_bytes()
+        if (path.name, digest(body)) not in seen:
+            meta = save(batch / f"inbox-{len(files)}.csv", body)
+            files.append(dict(meta, inbox_name=path.name))
+    return files
+
+
+def publish(event):
+    params = pika.URLParameters(os.environ["AMQP_URL"])
+    params.socket_timeout = 5
+    params.stack_timeout = 15
+    params.blocked_connection_timeout = 30
+    params.heartbeat = 30
+    queue = os.getenv("ATLAS_QUEUE", "atlas.batches")
+    if not queue:
+        raise ValueError("empty queue name")
+    connection = pika.BlockingConnection(params)
+    try:
+        channel = connection.channel()
+        channel.queue_declare(queue=queue, durable=True)
+        channel.confirm_delivery()
+        # BlockingChannel raises on nack or mandatory return in confirm mode.
+        channel.basic_publish(
+            exchange="", routing_key=queue, mandatory=True,
+            properties=pika.BasicProperties(delivery_mode=2, content_type="application/json",
+                                            message_id=event["batch_id"]),
+            body=json.dumps(event).encode(),
+        )
+    finally:
+        if connection.is_open:
+            connection.close()
+
+
+def deliver(batch):
+    event = dict(batch_id=batch.name, manifest=f"{batch.name}/manifest.json")
+    publish(event)
+    marker(batch / "confirmed.json", {"confirmed_at": now()})
+    print(json.dumps(event), flush=True)
+
+
+def run(staging, inbox):
+    staging.mkdir(parents=True, exist_ok=True)
+    inbox.mkdir(parents=True, exist_ok=True)
+    with (staging / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        seen = set()
+        for manifest in sorted(staging.glob("*/manifest.json")):
+            if not (manifest.parent / "confirmed.json").exists():
+                deliver(manifest.parent)
+                return
+            for entry in json.loads(manifest.read_bytes())["files"]:
+                if "inbox_name" in entry:
+                    seen.add((entry["inbox_name"], entry["checksum"]))
+
+        batch = staging / uuid4().hex
+        batch.mkdir()
+        sync_directory(staging)
+        files = collect(batch, inbox, seen)
+        marker(batch / "manifest.json", dict(batch_id=batch.name, staged_at=now(), files=files))
+        deliver(batch)
+
+
+if __name__ == "__main__":
+    run(Path(os.getenv("ATLAS_STAGING", DATA / "staging")),
+        Path(os.getenv("ATLAS_INBOX", DATA / "inbox")))

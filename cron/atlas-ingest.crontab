@@ -1,0 +1,2 @@
+# User crontab fragment. Adjust the checkout and Docker paths for the host.
+17 * * * * cd /workspaces/city-pulse && /usr/bin/docker compose -f compose.yaml run --rm -T --no-deps --pull never ingest

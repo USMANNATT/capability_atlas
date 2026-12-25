@@ -1,13 +1,14 @@
 import copy
-import json
 import unittest
-from pathlib import Path
 
-from scripts.evidence_schema import extract_explicit_links, validate_records
+from scripts.evidence_schema import validate_records
 
 
-ROOT = Path(__file__).resolve().parents[1]
-SAMPLE = json.loads((ROOT / "data/capability_atlas/evidence.json").read_text(encoding="utf-8"))
+SAMPLE = [
+    dict(source=source, source_id="7", title="Example", domain="unknown",
+         source_url="https://example.org/item/7", collected_at="2026-01-01T00:00:00Z")
+    for source in ("github", "hacker_news")
+]
 
 
 class EvidenceSchemaTests(unittest.TestCase):
@@ -57,16 +58,6 @@ class EvidenceSchemaTests(unittest.TestCase):
         accepted, _, quarantine = validate_records([record])
         self.assertEqual(len(quarantine), 0)
         self.assertEqual(accepted[0]["evidence_status"], "unreviewed")
-
-    def test_link_inventory_uses_only_explicit_urls(self):
-        record = copy.deepcopy(SAMPLE[0])
-        record["project_url"] = "https://example.test/live"
-        record["evidence_excerpt"] = "Try the demo at https://example.test/demo and see https://github.com/example/project."
-        links = extract_explicit_links(record)
-        self.assertIn("https://github.com/example/project", links["repository"])
-        self.assertIn("https://example.test/live", links["live_site"])
-        self.assertIn("https://example.test/demo", links["demo"])
-        self.assertNotIn("https://example.test/guessed", sum(links.values(), []))
 
     def test_explicit_model_name_is_retained_but_not_invented(self):
         record = copy.deepcopy(SAMPLE[0])

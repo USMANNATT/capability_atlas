@@ -1,5 +1,0 @@
-- {company: Anthropic, model: Claude Sonnet 4.5, url: 'https://www.anthropic.com/news/claude-sonnet-4-5', content_type: html, published: '2025-09-29'}
-- {company: OpenAI, model: GPT-4.1, url: 'https://openai.com/index/gpt-4-1/', content_type: html, published: '2025-04-14'}
-- {company: OpenAI, model: GPT-4o, url: 'https://openai.com/index/gpt-4o-system-card/', content_type: html, published: '2024-08-08'}
-- {company: Google DeepMind, model: Gemma 3, url: 'https://gemma.ai/models/gemma-3/', content_type: html}
-- {company: Meta, model: Llama 3.1, url: 'https://raw.githubusercontent.com/meta-llama/llama-models/main/models/llama3_1/MODEL_CARD.md', content_type: md}

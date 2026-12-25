@@ -1,0 +1,52 @@
+min_evidence: 2
+families:
+  Claude:
+    company: Anthropic
+    aliases: ['(?<![a-z])claude']
+    version: 'claude[ ._-]*(?:(?:sonnet|opus|haiku)[ ._-]*)?v?(\d(?:[._-]\d{1,2}(?![\dbm]))?)'
+    variants: [opus, sonnet, haiku]
+  GPT:
+    company: OpenAI
+    aliases: ['(?<![a-z])g[ ._-]*p[ ._-]*t']
+    version: 'g[ ._-]*p[ ._-]*t[ ._-]*v?(\d(?:[._-]\d{1,2}(?![\dbm]))?o?)'
+    variants: [mini, nano, turbo, pro]
+  Gemini:
+    company: Google
+    aliases: ['(?<![a-z])gemini']
+    version: 'gemini[ ._-]*(?:(?:flash|pro)[ ._-]*)?v?(\d(?:[._-]\d{1,2}(?![\dbm]))?)'
+    variants: [pro, flash, lite]
+  Qwen:
+    company: Alibaba
+    aliases: ['(?<![a-z])qwen']
+    version: 'qwen[ ._-]*(?:coder[ ._-]*)?v?(\d(?:[._-]\d{1,2}(?![\dbm]))?)'
+    variants: [coder, plus, max, turbo, instruct]
+  Kimi:
+    company: Moonshot
+    aliases: ['(?<![a-z])kimi']
+    version: 'kimi[ ._-]*[kv]?(\d(?:[._-]\d{1,2}(?![\dbm]))?)'
+    variants: [thinking, instruct]
+variant_pattern: '(?<![a-z])\d+(?:\.\d+)?[bm](?![a-z])'
+version_pattern: '\d+(?:[._-]\d+)*o?'
+sources:
+  aider: [Aider Polyglot, pass_rate]
+  swebench: [SWE-bench Verified, resolve_rate]
+benchmark_aliases:
+  swe_bench_verified.csv: SWE-bench Verified
+  aider_polyglot_external.csv: Aider Polyglot
+ai:
+  prompt_version: '1'
+  models: [gemini-2.5-flash, gemini-2.5-flash-lite]
+  url: https://generativelanguage.googleapis.com/v1beta/models/
+  batch_size: 40
+  max_chars: 180
+  words: 35
+  timeout: 12
+  backoff: 1
+  interval: 2
+  daily_cap: 60
+  breaker: 3
+schedule:
+  poll_seconds: 20
+  refresh_seconds: 3600
+  websocket_seconds: 2
+  push_timeout: 4

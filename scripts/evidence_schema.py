@@ -7,7 +7,6 @@ import json
 import re
 from datetime import datetime, timezone
 from html.parser import HTMLParser
-from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit, urlunsplit
 
@@ -169,115 +168,6 @@ def validate_records(raw_records: list[Any]) -> tuple[list[dict[str, Any]], int,
         except (ValueError, TypeError) as error:
             quarantine.append({"record_index": index, "reason": str(error), "record": raw})
     return accepted, duplicates, quarantine
-
-
-URL_PATTERN = re.compile(r"https?://[^\s<>'\"]+")
-
-
-def _trim_url(value: str) -> str:
-    return value.rstrip(".,;:!?)]}>")
-
-
-def _is_github_repo(url: str) -> bool:
-    parsed = urlsplit(url)
-    return parsed.netloc.lower().split(":")[0] in {"github.com", "www.github.com"} and len([part for part in parsed.path.split("/") if part]) >= 2
-
-
-def _link_category(url: str, context: str = "", project_link: bool = False) -> str | None:
-    parsed = urlsplit(url)
-    host = parsed.netloc.lower()
-    path_context = f"{host}{parsed.path}".lower()
-    context = context.lower()
-    if _is_github_repo(url):
-        return "repository"
-    if host in {"news.ycombinator.com", "www.ycombinator.com"}:
-        return "original_source"
-    if any(host_name in host for host_name in ("youtube.com", "youtu.be", "vimeo.com")):
-        return "demo"
-    if any(word in f"{context} {path_context}" for word in ("demo", "playable", "interactive", "video", "evaluation", "benchmark", "report")):
-        return "demo"
-    if any(word in path_context for word in ("/article/", "/articles/", "/blog/", "/news/", "/report/", "/reports/", "/paper/")) or re.search(r"/20\d{2}/", parsed.path):
-        return "original_source"
-    if project_link:
-        return "live_site"
-    if any(word in context for word in ("live site", "deployed", "website", "web app", "try it", "launch")):
-        return "live_site"
-    return None
-
-
-def extract_explicit_links(record: dict[str, Any]) -> dict[str, list[str]]:
-    """Collect only URLs present in source fields; never synthesize relationships."""
-    links: dict[str, list[str]] = {"original_source": [], "repository": [], "live_site": [], "demo": []}
-
-    def add(category: str, value: Any, context: str = "") -> None:
-        if not isinstance(value, str):
-            return
-        try:
-            url = normalize_url(_trim_url(value))
-        except ValueError:
-            return
-        if url not in links[category]:
-            links[category].append(url)
-
-    add("original_source", record.get("source_url"))
-    project_url = record.get("project_url")
-    if isinstance(project_url, str):
-        # The project URL is a direct source field. Do not let a nearby word
-        # such as "demo" reclassify it; that would blur live site vs demo.
-        category = _link_category(project_url, project_link=True)
-        if category:
-            add(category, project_url, str(record.get("evidence_excerpt") or ""))
-    source_text = " ".join(str(record.get(field) or "") for field in ("reported_outcome", "evidence_excerpt"))
-    for match in URL_PATTERN.findall(source_text):
-        url = _trim_url(match)
-        category = _link_category(url, source_text[max(0, source_text.find(match) - 100):source_text.find(match) + 100])
-        if category:
-            add(category, url, source_text)
-    return links
-
-
-def render_link(link: str, status: str | None) -> str:
-    escaped = html.escape(link, quote=True)
-    state = html.escape(status or "Not checked", quote=True)
-    return f"<a href='{escaped}' rel='noreferrer'>{escaped}</a><small> ({state})</small>"
-
-
-def render_preview(records: list[dict[str, Any]], path: Path, title: str = "Step 2 validated evidence", link_status: dict[str, str] | None = None) -> None:
-    """Render fields and source text separately; escape every untrusted value."""
-    rows: list[str] = []
-    review_rows: list[str] = []
-    link_status = link_status or {}
-    shown = ("source", "source_id", "title", "domain", "evidence_status", "company", "model_version", "human_assistance", "reported_outcome", "evidence_excerpt", "source_url")
-    for record in records:
-        cells = []
-        for field in shown:
-            value = html.escape(str(record.get(field) if record.get(field) is not None else "unknown"), quote=True)
-            if field == "source_url":
-                value = f"<a href='{value}' rel='noreferrer'>{value}</a>"
-            cells.append(f"<td>{value}</td>")
-        rows.append("<tr>" + "".join(cells) + "</tr>")
-        links = extract_explicit_links(record)
-        links_html = []
-        for label, category in (("Original source", "original_source"), ("Repository", "repository"), ("Live site", "live_site"), ("Demo", "demo")):
-            values = links[category]
-            if values:
-                rendered = "<br>".join(render_link(value, link_status.get(value)) for value in values)
-            else:
-                rendered = "Not provided"
-            links_html.append(f"<td><strong>{label}</strong><br>{rendered}</td>")
-        capability = html.escape(str(record.get("reported_outcome") or record.get("evidence_excerpt") or "Not provided"), quote=True)
-        questions = html.escape("Check whether the result is demonstrated, whether the link is a demo or production deployment, what human work and model/version are documented, and whether the claim is reproducible.", quote=True)
-        review_rows.append("<tr>" + f"<td>{html.escape(str(record.get('title') or 'Not provided'), quote=True)}</td><td>{capability}</td>" + "".join(links_html) + f"<td>{html.escape(str(record.get('model_version') or 'Not provided'), quote=True)}</td><td>{html.escape(str(record.get('human_assistance') or 'Not provided'), quote=True)}</td><td>{questions}</td></tr>")
-    headings = "".join(f"<th>{html.escape(field)}</th>" for field in shown)
-    path.write_text(
-        "<!doctype html><meta charset='utf-8'><title>Capability Atlas</title>"
-        "<style>body{font:15px system-ui;max-width:1800px;margin:2rem auto}table{border-collapse:collapse;width:100%;margin:1rem 0 3rem}td,th{border:1px solid #ccc;padding:.45rem;text-align:left;vertical-align:top}td{max-width:30rem;overflow-wrap:anywhere}th{position:sticky;top:0;background:#eee}small{color:#555}</style>"
-        f"<h1>{html.escape(title)}</h1><p>Links are included only when explicitly present in collected source fields. A reachable URL does not prove production readiness or AI authorship. Unknown means the source did not provide the fact; status is a review state, not a capability score.</p>"
-        "<h2>Manual-review table</h2><table><thead><tr><th>Project title</th><th>Reported capability</th><th>Original source</th><th>Repository</th><th>Live site</th><th>Demo</th><th>Model if stated</th><th>Human involvement if stated</th><th>Questions to check</th></tr></thead><tbody>"
-        f"{''.join(review_rows)}</tbody></table><h2>Validated evidence and source text</h2>"
-        f"<table><thead><tr>{headings}</tr></thead><tbody>{''.join(rows)}</tbody></table>\n",
-        encoding="utf-8",
-    )
 
 
 JSON_SCHEMA = {

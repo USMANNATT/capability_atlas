@@ -1,0 +1,11 @@
+**
+!requirements.txt
+!atlas/*.py
+!scripts/__init__.py
+!scripts/evidence_schema.py
+!config/*.yaml
+!migrations/*.sql
+!tests/*.py
+!web/*.html
+!web/*.css
+!web/*.js

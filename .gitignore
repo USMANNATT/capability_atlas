@@ -4,6 +4,7 @@ data/capability_atlas/manifest.jsonl
 data/capability_atlas/evidence.json
 data/capability_atlas/evidence.csv
 data/capability_atlas/preview.html
+data/capability_atlas/preview-showcase.html
 data/capability_atlas/preview-step*.html
 data/capability_atlas/validated_evidence.json
 data/capability_atlas/quarantine.json
@@ -22,3 +23,7 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+# Shared ingestion mounts
+data/inbox/
+data/staging/

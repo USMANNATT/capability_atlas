@@ -1,0 +1,14 @@
+**
+!requirements.txt
+!atlas/__init__.py
+!atlas/common.py
+!atlas/ingest.py
+!tests/test_evidence_schema.py
+!tests/test_ingest.py
+!scripts/__init__.py
+!scripts/evidence_schema.py
+!atlas/transform.py
+!atlas/worker.py
+!tests/test_worker.py
+!tests/scale_demo.py
+!atlas/replay.py

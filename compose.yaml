@@ -1,0 +1,129 @@
+x-claims: &claims
+  build:
+    context: .
+    dockerfile: Dockerfile.claims
+  depends_on:
+    postgres:
+      condition: service_healthy
+  environment: &claims-db
+    PGHOST: postgres
+    PGDATABASE: ${PGDATABASE:-atlas}
+    PGUSER: ${PGUSER:-atlas}
+    PGPASSWORD: ${PGPASSWORD:-}
+
+services:
+  rabbitmq:
+    image: rabbitmq:4-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: atlas
+      RABBITMQ_DEFAULT_PASS: ${ATLAS_PASSWORD:?Set ATLAS_PASSWORD}
+    volumes:
+      - broker:/var/lib/rabbitmq
+    healthcheck:
+      # Let the broker create its own cookie before running the CLI.
+      test: ["CMD-SHELL", "test -s /var/lib/rabbitmq/.erlang.cookie && rabbitmq-diagnostics -q check_port_listener 5672"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ingest:
+    profiles: ["ingestion"]
+    build:
+      context: .
+      dockerfile: Dockerfile.ingest
+      target: ingestion
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: "no"
+    environment:
+      AMQP_URL: amqp://atlas:${ATLAS_PASSWORD}@rabbitmq:5672/%2F
+      ATLAS_QUEUE: ${ATLAS_QUEUE:-atlas.batches}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    volumes:
+      - ./data/inbox:/app/data/inbox:ro
+      - ./data/staging:/app/data/staging
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${PGUSER:-atlas}
+      POSTGRES_DB: ${PGDATABASE:-atlas}
+      POSTGRES_PASSWORD: ${PGPASSWORD:-}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  worker:
+    deploy:
+      replicas: 3
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+      target: worker
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    restart: on-failure
+    stop_grace_period: 2m
+    environment:
+      AMQP_URL: amqp://atlas:${ATLAS_PASSWORD}@rabbitmq:5672/%2F
+      ATLAS_QUEUE: ${ATLAS_QUEUE:-atlas.batches}
+      PGHOST: postgres
+      PGDATABASE: ${PGDATABASE:-atlas}
+      PGUSER: ${PGUSER:-atlas}
+      PGPASSWORD: ${PGPASSWORD:-}
+    volumes:
+      - ./data/staging:/app/data/staging:ro
+
+  aggregate: &aggregate
+    <<: *claims
+    profiles: ["jobs"]
+    env_file:
+      - path: ./atlas/.env
+        required: false
+        format: raw
+    environment:
+      <<: *claims-db
+      ATLAS_AI: ${ATLAS_AI:-false}
+      PUSHGATEWAY_URL: ${PUSHGATEWAY_URL:-}
+
+  claim-scheduler:
+    <<: *aggregate
+    profiles: []
+    restart: on-failure
+    command: ["python", "-m", "atlas.claims", "--schedule"]
+
+  dashboard:
+    <<: *claims
+    command: ["python", "-m", "atlas.dashboard"]
+    restart: on-failure
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  worker-test:
+    profiles: ["test"]
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+      target: tests
+    network_mode: none
+
+  ingest-test:
+    profiles: ["test"]
+    build:
+      context: .
+      dockerfile: Dockerfile.ingest
+      target: tests
+    network_mode: none
+
+volumes:
+  broker:
+  pgdata:

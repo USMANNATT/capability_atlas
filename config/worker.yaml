@@ -1,0 +1,102 @@
+limits:
+  id_bytes: 1024
+  archive_bytes: 134217728
+  members: 1024
+  attempts: 3
+  percentage: 100
+  connect_timeout: 5
+  heartbeat: 30
+  retry_cap: 30
+files:
+  algolia.json: [hn, hits]
+  topstories.json: [ranking, null]
+  repositories.json: [github, items]
+  verified.json: [swebench, null]
+  polyglot_leaderboard.yml: [aider, null]
+  benchmark_data.zip: [epoch, null]
+patterns:
+  'story-[0-2]\.json': hn
+  'inbox-[0-9]+\.csv': inbox
+tiers:
+  hn: community
+  ranking: community
+  github: community
+  aider: independent
+  swebench: independent
+  epoch: independent
+  inbox: manually_reviewed
+statuses: [unreviewed, author_reported, supporting_artifacts_available, independently_reproduced]
+required_csv: [source_id, title, source_url]
+hn_prefix: '(?i)^show\s+hn\s*:\s*'
+hn_item: 'https://news.ycombinator.com/item?id='
+license_links:
+  'https://creativecommons.org/licenses/by/4.0/': CC-BY-4.0
+fields:
+  hn:
+    text: [story_text, text]
+    source_id: [objectID, id]
+    title: [title]
+    url: [url]
+    published_at: [created_at, time, created_at_i]
+    points: [points, score]
+    comments: [num_comments, descendants]
+  github:
+    source_id: [full_name]
+    url: [html_url]
+    readme: [readme, README, readme_markdown]
+    description: [description]
+    stars: [stargazers_count, stars]
+    topics: [topics]
+    last_push: [pushed_at]
+    releases: [release_count, releases_count]
+  swebench:
+    source_id: [path, name, id]
+    model_version: [model_name, model, model_version]
+    url: [html_url, url]
+    published_at: [date, submission_date]
+    resolve_rate: [resolve_rate, resolved_rate]
+  aider:
+    source_id: [dirname, id]
+    model_version: [model, model_version]
+    pass_rate: [pass_rate_2, pass_rate]
+    cost: [total_cost, cost]
+    url: [url, source_url]
+    published_at: [date]
+  epoch:
+    source_id: [id, source_id]
+    model_version: [Model version, Model, model_version, model]
+    score: [mean_score, Main score, Mean score, Score, Overall score, Accuracy mean, ACW Avg Score, Binary accuracy, Win Rate (%), Average score, Overall, Pooled score, Overall accuracy, Average (%), Score OPT@1, score, Accuracy, Percent correct, Correct, EM, Average progress, Best score (across scorers)]
+    source_link: [Source link, source_link, source_url, Log viewer]
+    license: [License, license, Licence]
+    cost: [Cost, Cost per run, cost]
+    published_at: [Release date, date]
+  inbox:
+    source_id: [source_id]
+    title: [title]
+    url: [source_url]
+    model_version: [model_version]
+    published_at: [published_at]
+    score: [score]
+    evidence_status: [evidence_status]
+    cost: [cost]
+    pass_rate: [pass_rate]
+    resolve_rate: [resolve_rate]
+    license: [license]
+counts:
+  autonomous_steps: [autonomous_steps, Autonomous steps]
+  evaluated_steps: [evaluated_steps, total_steps, Evaluated steps]
+assessment:
+  company: [company, Organization, organization]
+  result: [result, Result]
+  human_help: [human_help, human_assistance]
+  evaluation_date: [evaluation_date, Date of evaluation, Started at, submission_date, date]
+  clean_text: [clean_text, text, Notes]
+default_status: unreviewed
+rank_url: 'https://news.ycombinator.com/item?id='
+epoch_reference_tables:
+  benchmark_metadata.csv: benchmark
+  epoch_capabilities_index/edi_scores.csv: benchmark_name
+  model_metadata.csv: model_version
+identity_fields:
+  aider: [edit_format, date, commit_hash]
+  epoch: [model_id, benchmark_id, Name, Agent, Scaffold, Harness, Tools, Reasoning effort, Source link, Shots, Started at, Date of evaluation, Aggregation, Edit format]
