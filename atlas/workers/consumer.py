@@ -8,6 +8,7 @@ import socket
 from threading import Event
 import time
 
+from atlas import metrics
 import pika
 import psycopg
 
@@ -31,6 +32,7 @@ def execute(key, staging, stop):
                 migrate(db)
                 return process(db, key, staging)
         except psycopg.Error as exc:
+            metrics.worker.db_errors.inc()
             log("database_retry", batch_id=key, error=type(exc).__name__, delay=delay)
             stop.wait(delay)
             delay = min(delay * 2, LIMIT["retry_cap"])
@@ -59,7 +61,11 @@ def consume(conn, queue, staging, stop):
     ch.confirm_delivery()
     ch.basic_qos(prefetch_count=1)
     with ThreadPoolExecutor(max_workers=1) as pool:
-        def receive(channel, method, props, body):
+        def receive(*args):
+            with metrics.worker.busy.track_inprogress(), metrics.worker.duration.time():
+                handle(*args)
+
+        def handle(channel, method, props, body):
             start = time.monotonic()
             try:
                 key = envelope(body, props.message_id)
@@ -72,6 +78,7 @@ def consume(conn, queue, staging, stop):
                     conn.sleep(0.001)
                 outcome, seen, stored = task.result()
             settle(channel, queue, method, props, body, outcome)
+            metrics.worker.result(outcome, stored)
             log(outcome, batch_id=key, records_seen=seen, records_stored=stored,
                 records_skipped=seen-stored, duration_ms=round((time.monotonic()-start)*1000))
 
@@ -84,6 +91,8 @@ def consume(conn, queue, staging, stop):
 
 
 def main():
+    metrics.worker = metrics.Worker(metrics.replica())
+    metrics.serve(metrics.worker.registry)
     stop = Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())

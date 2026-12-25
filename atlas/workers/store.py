@@ -6,6 +6,7 @@ import zipfile
 import zlib
 import csv
 
+from atlas import metrics
 import psycopg
 from psycopg.types.json import Jsonb
 import yaml
@@ -143,10 +144,17 @@ def process(db, key, staging):
         unique, errors, seen = clean_batch(payloads)
         stage = "store"
         stored = persist(db, key, attempt, payloads, unique, errors)
+        metrics.worker.skips["invalid"].inc(len(errors))
+        metrics.worker.skips["duplicate"].inc(seen-len(errors)-len(unique))
+        metrics.worker.skips["older"].inc(len(unique)-stored)
         return "done", seen, stored
     except (ValueError, KeyError, TypeError, IndexError, OSError, OverflowError, csv.Error,
             RecursionError, RuntimeError, yaml.YAMLError, zipfile.BadZipFile, zlib.error,
             psycopg.DataError, psycopg.IntegrityError) as exc:
+        if str(exc) == "checksum mismatch":
+            metrics.worker.checksum_failures.inc()
+        if isinstance(exc, psycopg.Error):
+            metrics.worker.db_errors.inc()
         failed = attempt >= LIMIT["attempts"]
         reason = str(exc) if type(exc).__name__ == "RowError" else type(exc).__name__
         with db.transaction():

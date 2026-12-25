@@ -5,6 +5,39 @@ import json
 from pathlib import Path
 
 from aiohttp import web
+from prometheus_client import Counter, Gauge, Histogram, CollectorRegistry
+from atlas import metrics
+
+registry = CollectorRegistry()
+connections = Gauge("active_websocket_connections","Open sockets",registry=registry)
+sent = Counter("websocket_messages_pushed_total","Refresh notifications",registry=registry)
+requests = Counter("http_requests_total","Requests",["route","status"],registry=registry)
+elapsed = Histogram("http_request_duration_seconds","HTTP time",["route"],registry=registry)
+for route in ("claims","index","asset","other"):
+    elapsed.labels(route)
+    for code in ("2xx","3xx","4xx","5xx"):
+        requests.labels(route,code)
+
+
+@web.middleware
+async def instrument(request, handler):
+    if request.path == "/ws":
+        with connections.track_inprogress():
+            return await handler(request)
+    route = {"/":"index","/api/claims":"claims"}.get(request.path,
+        "asset" if request.path.startswith("/assets/") else "other")
+    status = 500
+    with elapsed.labels(route).time():
+        try:
+            response = await handler(request)
+            status = response.status
+            return response
+        except web.HTTPException as exc:
+            status = exc.status
+            raise
+        finally:
+            requests.labels(route, f"{status//100}xx").inc()
+
 import psycopg
 from psycopg.rows import dict_row
 
@@ -94,8 +127,10 @@ async def changes(request):
         async with await psycopg.AsyncConnection.connect(autocommit=True) as db:
             await db.execute("LISTEN claims_updated")
             await ws.send_str("refresh")
+            sent.inc()
             async for _ in db.notifies():
                 await ws.send_str("refresh")
+                sent.inc()
 
     async def listen_until_disconnect():
         try:
@@ -118,7 +153,7 @@ async def index(request):
 
 
 def app():
-    server = web.Application()
+    server = web.Application(middlewares=[instrument])
     server.router.add_get("/",index)
     server.router.add_static("/assets",WEB)
     server.router.add_get("/api/claims",api)
@@ -129,4 +164,5 @@ def app():
 if __name__ == "__main__":
     with psycopg.connect(autocommit=True) as db:
         migrate(db)
+    metrics.serve(registry)
     web.run_app(app(),port=8080,access_log=None)

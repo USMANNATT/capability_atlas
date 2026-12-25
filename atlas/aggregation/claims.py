@@ -10,6 +10,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 import requests
+from atlas import metrics
 
 from atlas.workers.clean import DOMAINS, domain_for
 from atlas.aggregation.helpers import FAMILIES, REG, Helper, ai_match, match
@@ -148,10 +149,12 @@ def rebuild(db, helper, started):
                             [(k,*v) for k,v in names.items()])
             cur.executemany("INSERT INTO domain_matches VALUES(%s,%s,%s)",
                             [(k,*v) for k,v in domains.items()])
+        insufficient = 0
         keep = []
         for (domain, family, version), evidence in selections(db,rows,names,domains).items():
             facts = facts_for(family,version,evidence)
             ready = facts["evidence_rows"] >= REG["min_evidence"]
+            insufficient += int(not ready)
             sentence, source = helper.sentence(facts) if ready else (None,None)
             status = "ready" if ready else "insufficient_evidence"
             result = db.execute("""
@@ -180,7 +183,7 @@ def rebuild(db, helper, started):
         db.execute("INSERT INTO claim_runs(duration,written,failed,stats) VALUES(%s,%s,false,%s)",
                    (duration,len(keep),Jsonb(stats)))
         db.execute("NOTIFY claims_updated")
-        return dict(duration=duration,written=len(keep),failed=False,stats=stats)
+        return dict(insufficient=insufficient,duration=duration,written=len(keep),failed=False,stats=stats)
 
 
 def publish_metrics(report):
@@ -213,11 +216,15 @@ def run():
     except Exception as exc:
         report.update(duration=time.monotonic()-start,error=type(exc).__name__)
     print(json.dumps(dict(event="aggregation", **report)),flush=True)
+    metrics.finish("aggregation", not report["failed"], report["duration"],
+                   claims_written=report["written"],
+                   claims_insufficient_evidence=report.get("insufficient",0))
     publish_metrics(report)
     return not report["failed"]
 
 
 def schedule():
+    metrics.serve(metrics.ai)
     previous, last = None, 0
     while True:
         try:

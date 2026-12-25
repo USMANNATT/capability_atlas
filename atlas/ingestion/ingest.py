@@ -1,5 +1,7 @@
 """One raw batch per invocation, with a filesystem outbox on shared storage."""
 import fcntl
+import time
+from atlas import metrics
 import json
 import os
 from pathlib import Path
@@ -55,13 +57,26 @@ def marker(path, value):
     sync_directory(path.parent)
 
 
+telemetry = metrics.Ingestion()
+
+
 def fetch(batch, name, url):
+    source = ("github" if url.startswith(GITHUB + "/") else
+              "firebase" if url.startswith(FIREBASE) else
+              "algolia" if name.startswith("algolia") else
+              "epoch" if name.endswith(".zip") else "aider")
+    with telemetry.fetch(source) as stats:
+        return request(batch, name, url, stats)
+
+
+def request(batch, name, url, stats):
     headers = {"User-Agent": UA, "Accept-Encoding": "identity"}
     if url.startswith(GITHUB + "/") and os.getenv("GITHUB_TOKEN"):
         headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
     with requests.get(url, headers=headers, stream=True, timeout=(5, 60),
                       allow_redirects=False) as response:
         body = response.raw.read(decode_content=False)
+        stats["bytes_fetched"] += len(body)
         meta = save(batch / name, body)
         meta.update(url=url, status=response.status_code,
                     content_type=response.headers.get("Content-Type"),
@@ -125,11 +140,24 @@ def publish(event):
 def deliver(batch):
     event = dict(batch_id=batch.name, manifest=f"{batch.name}/manifest.json")
     publish(event)
+    telemetry.published += 1
     marker(batch / "confirmed.json", {"confirmed_at": now()})
     print(json.dumps(event), flush=True)
 
 
 def run(staging, inbox):
+    global telemetry
+    telemetry = metrics.Ingestion()
+    start = time.monotonic()
+    ok = False
+    try:
+        collect_or_resume(staging, inbox)
+        ok = True
+    finally:
+        telemetry.report(ok, time.monotonic()-start)
+
+
+def collect_or_resume(staging, inbox):
     staging.mkdir(parents=True, exist_ok=True)
     inbox.mkdir(parents=True, exist_ok=True)
     with (staging / ".lock").open("a") as lock:

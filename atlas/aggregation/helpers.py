@@ -1,4 +1,5 @@
 """Optional Gemini helpers. The transport never logs prompts, headers or responses."""
+from atlas import metrics
 import hashlib
 import json
 import os
@@ -12,6 +13,7 @@ from psycopg.types.json import Jsonb
 from atlas.workers.clean import CONFIG, DOMAINS
 
 REG = yaml.safe_load((CONFIG / "models.yaml").read_bytes())
+metrics.cap.set(REG["ai"]["daily_cap"])
 FAMILIES = REG["families"]
 AI = REG["ai"]
 
@@ -62,6 +64,7 @@ class Helper:
         self.db = db
         self.key = os.getenv("AI_API_KEY") if os.getenv("ATLAS_AI", "").lower() in ("1","true","yes") else None
         self.failures = 0
+        metrics.breaker.set(0)
         self.last = 0
 
     def ask(self, instruction, payload):
@@ -75,20 +78,30 @@ class Helper:
                 return None
             time.sleep(max(0, self.last + AI["interval"] - time.monotonic()))
             self.last = time.monotonic()
+            route = "fallback" if i else "primary"
+            for role in ("primary","fallback"):
+                metrics.active.labels(role).set(int(role == route))
             try:
                 result = requests.post(AI["url"]+model+":generateContent",
                     headers={"x-goog-api-key": self.key}, timeout=AI["timeout"], allow_redirects=False,
                     json={"systemInstruction":{"parts":[{"text":instruction}]},
                           "contents":[{"parts":[{"text":json.dumps(payload)}]}],
                           "generationConfig":{"responseMimeType":"application/json"}})
+                if result.status_code == 503:
+                    metrics.unavailable.inc()
                 result.raise_for_status()
                 answer = json.loads(result.json()["candidates"][0]["content"]["parts"][0]["text"])
                 self.failures = 0
+                metrics.latency.observe(time.monotonic()-self.last)
+                metrics.calls.labels(route,"ok").inc()
                 return answer
             except (requests.RequestException, ValueError, KeyError, TypeError, IndexError):
+                metrics.calls.labels(route,"retry" if i+1 < len(AI["models"]) else "failed").inc()
+                metrics.latency.observe(time.monotonic()-self.last)
                 if i+1 < len(AI["models"]):
                     time.sleep(AI["backoff"] * 2**i)
         self.failures += 1
+        metrics.breaker.set(int(self.failures >= AI["breaker"]))
         return None
 
     def cache_key(self, kind, value):
@@ -103,6 +116,7 @@ class Helper:
         keys = {self.cache_key(kind, s):s for s in sorted(inputs)}
         answers = {keys[k]:v for k,v in self.db.execute(
             "SELECT key,answer FROM claim_cache WHERE key=ANY(%s)", (list(keys),))}
+        metrics.cache(len(answers))
         pending = [s for s in keys.values() if s not in answers and len(s)<=AI["max_chars"]][:AI["batch_size"]]
         if not pending:
             return answers
@@ -113,13 +127,16 @@ class Helper:
         if isinstance(reply, list):
             for obj in reply:
                 if not isinstance(obj, dict) or obj.get("input") not in pending:
+                    metrics.rejected.labels("format").inc()
                     continue
                 name = obj["input"]
                 if kind == "name":
                     if not ai_match(name, obj) and obj.get("family", False) is not None:
+                        metrics.rejected.labels(kind).inc()
                         continue
                 elif not (obj.get("domain", False) is None or
                           isinstance(obj.get("domain"),str) and obj["domain"] in DOMAINS):
+                    metrics.rejected.labels(kind).inc()
                     continue
                 answers[name] = obj
                 self.save(self.cache_key(kind, name), obj)
@@ -131,6 +148,7 @@ class Helper:
             key = self.cache_key("sentence", facts)
             saved = self.db.execute("SELECT answer FROM claim_cache WHERE key=%s", (key,)).fetchone()
             if saved and valid_sentence(saved[0], facts):
+                metrics.cache(1)
                 return saved[0], "ai"
             answer = self.ask('Write one plain sentence as a JSON string using exactly one pattern: '
                 '"Published sources report {evidence_rows} evaluations for {model}." or '
@@ -139,4 +157,6 @@ class Helper:
             if valid_sentence(answer, facts):
                 self.save(key, answer)
                 return answer, "ai"
+            if answer is not None:
+                metrics.rejected.labels("sentence").inc()
         return fallback, "template"
