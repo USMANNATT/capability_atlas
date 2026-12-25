@@ -14,7 +14,7 @@ db=$(docker run -d --network "container:$broker" --pull never -e POSTGRES_HOST_A
 for attempt in $(seq 1 45); do
     if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 &&
        docker exec -u rabbitmq "$broker" sh -c 'test -s /var/lib/rabbitmq/.erlang.cookie && rabbitmq-diagnostics -q check_port_listener 5672' >/dev/null 2>&1; then
-        docker run --rm --network "container:$broker" -e PGHOST=127.0.0.1 -e PGUSER=postgres -e PGDATABASE=postgres -e ATLAS_ISOLATED_TEST=1 "$image"
+        docker run --rm --network "container:$broker" -e PGHOST=127.0.0.1 -e PGUSER=postgres -e PGDATABASE=postgres -e ATLAS_ISOLATED_TEST=1 -e PYTHONPATH=/app "$image" "$@"
         exit 0
     fi
     sleep 1

@@ -20,7 +20,6 @@ Only run the collection and worker commands when ready to use live inputs.
 | [workers](atlas/workers/) | Consume a message, validate and clean data, commit to PostgreSQL | [consumer.py](atlas/workers/consumer.py), [store.py](atlas/workers/store.py), [clean.py](atlas/workers/clean.py) |
 | [aggregation](atlas/aggregation/) | Select models and build claims from assessments | [claims.py](atlas/aggregation/claims.py) |
 | [dashboard](atlas/dashboard/) | Serve the API and send WebSocket updates | [dashboard.py](atlas/dashboard/dashboard.py) |
-| [offline](atlas/offline/) | Run the older file-based examples used in notebooks | [worker.py](atlas/offline/worker.py) |
 
 [common.py](atlas/common.py) contains shared paths, timestamps and checksums.
 Use the Compose service names as before. Direct Python commands now include
@@ -215,9 +214,7 @@ durable processing. See the [PostgreSQL worker](#worker) for consumption and rec
 ## Worker
 
 The production service runs `atlas.workers.consumer` from Dockerfile.worker.
-It uses only local staging, RabbitMQ and PostgreSQL. The older JSONL
-examples in the notebooks use a separate offline path and do not update
-the database.
+It uses only local staging, RabbitMQ and PostgreSQL.
 
 ### Start and scale
 
@@ -291,7 +288,7 @@ requeue. Invalid envelopes with no usable identity go directly there.
 A crash between confirmation and rejection can duplicate a dead letter.
 Keep the original files and volumes. Investigate and restore trustworthy
 inputs before manually resetting a failed batch and republishing its
-original envelope. The old JSONL replay command does not retry DB work.
+original envelope.
 
 ### Isolated verification
 
@@ -309,193 +306,9 @@ mounts, ports or project credentials. It tests actual commit, rollback,
 duplicate delivery, concurrent consumers, worker death before ACK and
 dead-letter routing.
 
-<details>
-<summary>Earlier file-only worker design and benchmark (historical)</summary>
-
-````markdown
-## Worker
-
-The optional Compose service `worker` handles batches from the [ingestor](#ingestion).
-It shares the broker and queue settings, reads data/staging read-only and
-writes data/normalized/batches. The default Compose profile and hourly
-ingestion command do not start consumers. No new packages are required.
-
-### Offline tests
-
-With Docker Compose and the existing project .env, run from the repository root
-
-```sh
-docker compose --profile test build worker-test
-docker compose --profile test run --rm --no-deps --pull never worker-test
-```
-
-This test service runs ingestion and worker tests with networking disabled,
-synthetic inputs, a mocked AMQP channel and no host data mounts.
-
-### Operation
-
-Only start workers when ready to consume queued batches. For example,
-with the existing broker healthy and the staging mount available, run
-
-```sh
-docker compose --profile workers build worker
-docker compose --profile workers up -d --no-deps --scale worker=2 worker
-docker compose --profile workers logs worker
-docker compose --profile workers stop worker
-```
-
-Use a shared Linux filesystem supporting hard links and directory fsync.
-Workers compete for deliveries with prefetch one. Keep all replicas on
-the same staging and output storage. Docker retries failed workers up to
-five times under the service restart policy. Investigate recurring failures
-before restarting, particularly missing mounts, missing files and disk space.
-
-### Results and recovery
-
-The AMQP message ID must match the lowercase UUID hex batch ID. The worker
-checks the relative manifest path, batch identity, payload names, byte
-lengths and SHA-256 hashes. It does not require confirmed.json because
-delivery can precede that marker. It writes one immutable UUID.jsonl per
-batch. The first line identifies the batch and manifest hash. Following
-lines contain kind, staged path and record.
-
-* GitHub and HN discovery items use the evidence contract, with duplicates
-  removed within a batch by source and source ID. Schema rejections are
-  retained as rejected rows. Top-story rankings are separate.
-* Verified submissions and Aider entries retain source fields. Epoch CSV
-  members are streamed without extracting paths to disk, with a combined
-  128 MiB expanded CSV limit. Inbox and Epoch CSVs require UTF-8, unique
-  nonempty headers and consistent widths. Values remain strings.
-* Invalid messages, checksum failures and unsupported structures produce
-  failed-<delivery SHA-256>.json reports containing the original delivery
-  in base64 and an error. Inspect these files before manually replaying
-  corrected inputs. Treat reports as private. A malformed payload can
-  quarantine its entire batch. Raw staging stays unchanged.
-
-Acknowledgement follows durable output or durable quarantine. A crash
-before acknowledgement can cause redelivery. Atomic hard-link creation
-prevents competing writers from overwriting a completed result. Replay
-checks the stored manifest hash, so retain outputs. See the [scaling and recovery runbook](#scaling-and-recovery) for the 50-batch test,
-automatic reconnects, missing input retries and offline replay.
-Processing is per batch. PostgreSQL persistence and cross-batch uniqueness
-remain future work.
-
-## Scaling and recovery
-
-### Isolated verification
-
-From the repository root on Linux with Docker, a local official
-`rabbitmq:4-alpine` image and the project build dependencies available, run
-
-```sh
-image=$(docker build -q -f Dockerfile.ingest --target worker-tests .)
-docker run --rm --network none "$image"
-sh scripts/test_scale.sh
-```
-
-The second command runs offline tests. The shell script starts a disposable
-broker with networking disabled, then runs a test container sharing only
-that network namespace. It uses the broker's built-in loopback access,
-no host mounts, no published ports and no Compose environment. It removes
-its broker and anonymous volume on exit. It never points at the project
-broker. Use the shell wrapper for the integration test.
-
-The script waits for all consumers, publishes 50 small synthetic batches
-with confirms and measures time through visibility of all 50 output files
-for one and four processes. It checks all batch IDs and row counts and
-an empty queue after shutdown. It also kills a consumer between durable
-commit and ACK, verifies requeue, then starts a replacement and checks
-that replay leaves the original file intact. These timings include publish
-and filesystem costs, exclude startup and shutdown, and use one host.
-Repeat with representative batch sizes before selecting a production count.
-
-### Operating an existing installation
-
-The following commands are for an operator ready to process real queued
-data. They assume an existing healthy RabbitMQ service, configured .env
-and the same Compose project and host directories as the ingestor.
-Keep the scheduled collector single-instance. Scale consumers only.
-
-```sh
-docker compose --profile workers build worker
-docker compose --profile workers up -d --no-deps --scale worker=1 worker
-docker compose --profile workers up -d --no-deps --scale worker=4 worker
-docker compose --profile workers ps worker
-docker compose exec -T rabbitmq rabbitmqctl -q list_queues name messages_ready messages_unacknowledged consumers
-docker compose --profile workers logs --tail 30 worker
-```
-
-Use the same scale command with a lower number to shrink, or
-`docker compose --profile workers stop worker` to stop all consumers.
-Each replica owns at most one delivery. Four replicas help when multiple
-batches are waiting. One hourly batch cannot be split across workers.
-Scale up when ready counts keep growing and CPU, memory and disk allow.
-Check that the consumer count matches the intended replica count.
-Logs report delivery hashes, outcomes, elapsed milliseconds, redelivery
-and reconnect delays. A retry delay is in seconds.
-
-### Recovery runbook
-
-* **Worker crash or scale-down.** SIGTERM requests shutdown after current work.
-  Compose allows two minutes before forcing termination. When a connection
-  closes, RabbitMQ can requeue unacknowledged work. A replacement sees a
-  matching committed manifest hash and skips the duplicate. Check for
-  restarted or exited containers with `docker compose --profile workers ps -a`.
-  Reapply the desired scale command after correcting a persistent failure.
-* **Broker unavailable.** Inspect broker health and Docker disk space.
-  Restore the original broker with its existing volume and settings.
-  Workers reconnect with randomized exponential backoff capped at 30 s.
-  An unconfirmed staged manifest remains pending for the next scheduled
-  ingestion. Never clear the queue or remove volumes as a recovery step.
-* **Staging or output unavailable.** Check the read-only staging and writable
-  output mounts, filesystem permissions and free space. I/O failures
-  trigger requeue and connection backoff. If staging lacks the ingestor's
-  .lock sentinel, a missing file is treated as an unavailable mount.
-  With that sentinel present, individual missing inputs are retried after
-  1, 2 and 4 seconds, then quarantined so later batches can proceed.
-  Stop workers during a partial restore to avoid premature quarantine.
-* **Quarantine.** Locate the failed delivery hash under
-  data/normalized/batches. Inspect the private report and the original
-  manifest. Restore missing bytes from a trusted backup matching the
-  recorded hashes. Fix parser defects before retrying. For a known valid
-  32-character lowercase batch ID, the following one-off command uses
-  the worker image to reprocess the staged batch directly without pulling
-  a queue message. Preserve the report as history. Never execute report contents.
-
-```sh
-docker compose --profile workers run --rm -T --no-deps worker python -m atlas.offline.replay BATCH_ID
-```
-
-### Limits
-
-Delivery is at least once. All workers need a consistent shared filesystem
-with hard links, atomic rename and directory fsync. The default bind mounts
-support a single Docker host. A manifest match assumes the completed output
-has remained immutable. Keep backups of raw staging, completed results
-and broker state. A hard kill can leave orphaned temporary
-filenames. Inspect them only after stopping all workers.
-One broker and one disk remain failure points. No broker cluster, automatic
-host failover, PostgreSQL transactions, cross-batch record uniqueness,
-or database outage test is provided. Authentication and configuration
-errors also back off and need operator intervention.
-
-### Observed isolated runs
-
-On this Codespace with the small synthetic fixture and disposable RabbitMQ,
-the 50-batch wall times in seconds were
-
-| Run | One worker | Four workers |
-| --- | ---: | ---: |
-| 1 | 0.546 | 0.237 |
-| 2 | 0.455 | 0.327 |
-
-Both runs passed the crash and recovery check. The variation illustrates
-why these short tests establish functional scaling but cannot predict
-throughput on real Epoch bundles.
-
-````
-
-</details>
+Run `sh scripts/test_scale.sh` for the 50-batch comparison with one and
+four production workers and a crash-before-ack recovery check. It uses
+disposable PostgreSQL and RabbitMQ containers.
 
 ## Evidence contract
 

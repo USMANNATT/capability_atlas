@@ -12,7 +12,6 @@ FROM worker AS tests
 COPY atlas/ingestion/*.py ./atlas/ingestion/
 COPY atlas/aggregation/*.py ./atlas/aggregation/
 COPY atlas/dashboard/*.py ./atlas/dashboard/
-COPY atlas/offline/*.py ./atlas/offline/
 COPY scripts/__init__.py scripts/evidence_schema.py ./scripts/
 COPY web/ ./web/
 COPY tests/*.py ./tests/

@@ -1,10 +1,5 @@
 **
 !requirements.txt
-!tests/test_evidence_schema.py
 !tests/test_ingest.py
-!scripts/__init__.py
-!scripts/evidence_schema.py
-!tests/test_worker.py
-!tests/scale_demo.py
 !atlas/*.py
-!atlas/**/*.py
+!atlas/ingestion/*.py
