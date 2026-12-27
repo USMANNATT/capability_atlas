@@ -401,8 +401,8 @@
     {
       "id": 5,
       "title": "Waiting batches · change in one minute",
-      "type": "timeseries",
-      "description": "Above zero means more batches are waiting than one minute ago. Below zero means the backlog is draining. Zero means no net change, not necessarily an empty queue. A sustained rise means workers are falling behind. Check consumers and database health.",
+      "type": "stat",
+      "description": "Current waiting batches minus the count one minute ago. Positive means more waiting; negative means draining. Zero means no net change, not necessarily an empty queue. A sustained rise means workers are falling behind. Check consumers and database health.",
       "gridPos": {
         "x": 0,
         "y": 9,
@@ -412,7 +412,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rabbitmq_queue_messages_ready{job=\"queues\",queue!~\".*[.]dead\"}) - sum(rabbitmq_queue_messages_ready{job=\"queues\",queue!~\".*[.]dead\"} offset 1m)",
+          "expr": "pipeline:ready - pipeline:ready offset 1m",
           "legendFormat": "Change",
           "datasource": {
             "type": "prometheus",
@@ -436,101 +436,68 @@
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
-        }
+        },
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value",
+        "orientation": "auto",
+        "justifyMode": "center"
       },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Waiting for activity",
+          "noValue": "Need two queue readings one minute apart",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
                 "value": null,
                 "color": "green"
+              },
+              {
+                "value": 0,
+                "color": "blue"
+              },
+              {
+                "value": 1,
+                "color": "yellow"
               }
             ]
           },
           "color": {
-            "mode": "palette-classic"
+            "mode": "thresholds"
           },
-          "custom": {
-            "axisLabel": "Change in waiting batches",
-            "lineWidth": 2,
-            "fillOpacity": 25,
-            "showPoints": "never",
-            "stacking": {
-              "mode": "none",
-              "group": "A"
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "0 · No change",
+                  "color": "blue"
+                }
+              }
             },
-            "thresholdsStyle": {
-              "mode": "off"
-            },
-            "axisCenteredZero": true
-          }
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "No comparison yet",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
         },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "worker-1"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#387AC7"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "worker-2"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#9367CE"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "worker-3"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#00A5AB"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "worker-4"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#C15C9F"
-                }
-              }
-            ]
-          }
-        ]
+        "overrides": []
       }
     },
     {

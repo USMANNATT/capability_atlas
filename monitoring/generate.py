@@ -188,11 +188,18 @@ qfilter='{job="queues",queue!~".*[.]dead"}'
 panel("Messages in the main queue",[(k,"sum(rabbitmq_queue_messages"+suffix+qfilter+")") for k,suffix in [("Ready","_ready"),("In progress","_unacked"),("Total","")]],"",note="Ready means waiting. In progress means delivered without an ACK.")
 panel("Broker messages per minute",[("Published",published),("Delivered",delivered),("Acknowledged",acked)],"",note="If acknowledgements lag deliveries, inspect stuck workers.")
 row("Can the workers keep up?")
-ready = "rabbitmq_queue_messages_ready"+qfilter
 panel("Waiting batches · change in one minute",
-      "sum("+ready+") - sum("+ready+" offset 1m)","Change","signed",
-      note="Above zero means more batches are waiting than one minute ago. Below zero means the backlog is draining. Zero means no net change, not necessarily an empty queue.")
-panels[-1]["fieldConfig"]["defaults"]["custom"].update(axisLabel="Change in waiting batches",fillOpacity=25,axisCenteredZero=True)
+      "pipeline:ready - pipeline:ready offset 1m","Change","signed","stat",12,
+      note="Current waiting batches minus the count one minute ago. Positive means more waiting; negative means draining. Zero means no net change, not necessarily an empty queue.",
+      empty="Need two queue readings one minute apart")
+change = panels[-1]
+change["targets"][0].update(instant=False,range=True)
+change["options"].update(graphMode="area",colorMode="value",textMode="value",
+                         justifyMode="center",reduceOptions=dict(calcs=["last"],values=False,fields=""))
+change["fieldConfig"]["defaults"].update(decimals=0,
+    thresholds=dict(mode="absolute",steps=[dict(value=None,color="green"),dict(value=0,color="blue"),dict(value=1,color="yellow")]),
+    mappings=[dict(type="value",options={"0":dict(text="0 · No change",color="blue")}),
+              dict(type="special",options=dict(match="null+nan",result=dict(text="No comparison yet",color="gray")))])
 panel("Workers handling batches vs connected",
       [("Handling a batch","sum(rabbitmq_queue_messages_unacked"+qfilter+")"),
        ("Connected","sum(rabbitmq_queue_consumers"+qfilter+")")],"",
