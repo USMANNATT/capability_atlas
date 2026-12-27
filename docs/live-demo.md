@@ -125,13 +125,24 @@ Pass overrides as shell environment variables before `docker compose` and rerun
 | DEMO_MAX_ROWS | 80 | Normal batch upper size, 4–500. Lower bound is half or four, whichever is larger |
 | DEMO_BURST | 1 | Batches per cycle, 1–100. Manual burst uses 250–500 rows per batch |
 | DEMO_INVALID_PERCENT | 0 | Per-row probability of an invalid input, 0–100 |
-| DEMO_KEEP | 300 | Keep newest completed raw batches, 1–20000; cleanup runs about once per minute |
-| DEMO_MAX_BATCHES | 5000 | Lifetime confirmed batch cap, 1–20000, persists across restarts |
+| DEMO_KEEP | 300 | Newest completed batches retained in staging and PostgreSQL, 1–20000 |
+| DEMO_MAX_BATCHES | 500 | Extra staging slots above DEMO_KEEP, 1–20000 (no lifetime cap) |
 | DEMO_PROM_RETENTION | 6h | Prometheus time retention, also limited to 256 MB of blocks |
 
-The generator pauses at the cap rather than deleting PostgreSQL evidence or pending
-and failed captures. Raise the cap or reset to continue. Database and raw growth
-are bounded by workload, not a byte quota. Aggregation history is pruned to about
+The generator runs continuously. Every minute a background task expires older
+successful demo batches, catching up in groups of 50. It removes their raw files,
+records, assessments, errors and batch metadata, including old database rows whose
+raw files were already pruned. Claims using expired records are invalidated until
+the next aggregation. The latest replay target stays protected. Generated is a
+lifetime count; stored and processed counts can fall as history expires.
+
+At 800 staged batches by default (300 + 500), generation pauses and checks
+every five seconds for free space. An accepted burst resumes automatically.
+Restart stopped workers or PostgreSQL and allow cleanup to catch up. Pending,
+processing, unconfirmed and failed captures are not expired. If failures fill
+the volume, investigate the dead-letter queue before increasing capacity.
+This is a batch limit, not a byte quota. PostgreSQL reuses freed space; disk
+usage may not shrink immediately. Aggregation history is pruned to about
 500 runs. Prometheus WAL and current head need extra disk beyond block retention.
 Container logs rotate at 2 × 5 MB. Services have 0.5–1 CPU and 160–384 MiB limits
 each. Allow roughly 3 GiB free RAM for the default demo plus space for images and

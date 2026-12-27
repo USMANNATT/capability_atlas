@@ -79,29 +79,80 @@ def stage(key, data, poison):
     ingest.marker(folder/"manifest.json", dict(batch_id=key,staged_at=now(),files=files,synthetic=True))
 
 
-def cleanup(keep):
-    # Only remove confirmed, committed synthetic captures; never pending or dead letters.
-    with psycopg.connect(connect_timeout=2) as db:
-        db.execute("DELETE FROM claim_runs WHERE run_id < (SELECT max(run_id)-500 FROM claim_runs)")
-        keys = db.execute("""SELECT batch_id FROM batches WHERE status='done'
-            ORDER BY updated_at DESC OFFSET %s""",(keep,)).fetchall()
-    for (key,) in keys:
-        if len(key) != 32 or not key.startswith("de") or not key.isalnum():
+def capture_count():
+    return sum(len(p.name)==32 and p.name.startswith("de") and p.is_dir()
+               for p in ROOT.iterdir())
+
+
+def prune(db, keep, latest):
+    # Serialize with claim computation. Affected claims must be recomputed,
+    # not left pointing at missing evidence or displaying an expired score.
+    if not db.execute("SELECT pg_try_advisory_xact_lock(124,2)").fetchone()[0]:
+        return 0
+    candidates = db.execute("""SELECT batch_id FROM batches
+        WHERE status='done' AND batch_id ~ '^de[0-9a-f]{30}$'
+        ORDER BY updated_at DESC, batch_id OFFSET %s""",(keep,)).fetchall()
+    keys = []
+    for (key,) in reversed(candidates):
+        if key == latest:
             continue
         folder = ROOT/key
-        if folder.is_symlink() or not (folder/"confirmed.json").exists():
+        if folder.is_symlink():
             continue
-        if not json.loads((folder/"manifest.json").read_bytes()).get("synthetic"):
-            continue
-        for name in (*FILES,"confirmed.json","manifest.json"):
-            (folder/name).unlink(missing_ok=True)
-        folder.rmdir()
+        if folder.exists():
+            manifest = folder/"manifest.json"
+            if not (folder/"confirmed.json").is_file() or not manifest.is_file():
+                continue
+            data = json.loads(manifest.read_bytes())
+            if data.get("synthetic") is not True or data.get("batch_id") != key:
+                continue
+        # Older versions already expired the raw capture, but kept its DB rows.
+        keys.append(key)
+        if len(keys) == 50:
+            break
+    if not keys:
+        return 0
+    db.execute("""DELETE FROM claims WHERE claim_id IN (
+        SELECT e.claim_id FROM claim_evidence e JOIN records r USING(record_id)
+        WHERE r.batch_id=ANY(%s))""",(keys,))
+    for table in ("assessments","records","processing_errors","batch_files","batch_counts","batches"):
+        db.execute(f"DELETE FROM {table} WHERE batch_id=ANY(%s)",(keys,))
+    # Before commit: on interruption the DB still lists the batch for retry.
+    for key in keys:
+        folder = ROOT/key
+        if folder.exists():
+            for name in (*FILES,"confirmed.json","manifest.json"):
+                (folder/name).unlink(missing_ok=True)
+            folder.rmdir()
+    return len(keys)
+
+
+def maintain(stop, keep, state):
+    guard("generate")
+    while not stop.is_set():
+        delay = 60
+        try:
+            with psycopg.connect(connect_timeout=2, autocommit=True) as db:
+                if db.execute("SELECT current_database()").fetchone()[0] != "atlas_demo":
+                    raise RuntimeError("Not the demo database")
+                for table, column in (("claim_evidence","record_id"),("assessments","batch_id")):
+                    db.execute(f"CREATE INDEX CONCURRENTLY IF NOT EXISTS demo_{table}_retention ON {table}({column})")
+                db.execute("DELETE FROM claim_runs WHERE run_id < (SELECT max(run_id)-500 FROM claim_runs)")
+                with db.transaction():
+                    removed = prune(db, keep, state.get("last"))
+                if removed:
+                    print("Expired completed demo batches:", removed, flush=True)
+                    delay = 1
+        except (psycopg.Error, OSError, ValueError) as exc:
+            print("Retention deferred:", type(exc).__name__, flush=True)
+            delay = 10
+        stop.wait(delay)
 
 
 def generate():
     interval = bounded("DEMO_INTERVAL",10,1,3600)
     maximum = bounded("DEMO_MAX_ROWS",80,4,500)
-    limit = bounded("DEMO_MAX_BATCHES",6000,1,20000)
+    backlog = bounded("DEMO_MAX_BATCHES",500,1,20000)
     keep = bounded("DEMO_KEEP",300,1,20000)
     burst = bounded("DEMO_BURST",1,1,100)
     invalid = bounded("DEMO_INVALID_PERCENT",0,0,100)
@@ -126,16 +177,12 @@ def generate():
         signal.signal(sig,lambda *_:stop.set())
     command = ROOT/"command.json"
     deadline = 0
-    maintenance = 0
+    threading.Thread(target=maintain,args=(stop,keep,state),daemon=True).start()
     while not stop.is_set():
         try:
-            if time.time() >= maintenance:
-                maintenance = time.time()+60
-                try:
-                    cleanup(keep)
-                except psycopg.Error:
-                    print("Retention deferred: database unavailable",flush=True)
-            if state["count"] >= limit:
+            # Reserve room for retained history. Resume even an interrupted
+            # capture at capacity: it already owns its staging directory.
+            if not state.get("pending") and capture_count() >= keep + backlog:
                 running.set(0)
                 due.set(0)
                 stop.wait(5)
@@ -185,9 +232,9 @@ def generate():
             timestamp = time.time()
             for source in active:
                 ingest.marker(schedule/f"{source}.json",dict(
-                    status="disabled" if state["count"] >= limit else "ok",
+                    status="ok",
                     demo=True, interval=interval, checked=timestamp, changed=timestamp,
-                    success=timestamp, due=deadline if state["count"] < limit else None))
+                    success=timestamp, due=deadline))
             report.report(True,time.monotonic()-start)
         except Exception as exc:
             running.set(0)
@@ -204,16 +251,9 @@ def main():
         n=int(sys.argv[2]) if len(sys.argv)>2 else 1
         if not 1<=n<=100 or (role!="burst" and n!=1):
             raise SystemExit("Only burst accepts a count (1..100)")
-        progress = ROOT/"progress.json"
-        state = json.loads(progress.read_bytes()) if progress.exists() else {}
-        limit = bounded("DEMO_MAX_BATCHES",6000,1,20000)
-        available = limit - state.get("count",0) - state.get("remaining",0)
         command = ROOT/"command.json"
-        if available < (1 if role=="duplicate" else n):
-            raise SystemExit(
-                f"Demo limit: {limit} batches; {max(0,available)} available after current work. "
-                "No new command accepted. Increase DEMO_MAX_BATCHES (max 20000) "
-                "and recreate only the demo generator to resume.")
+        if capture_count() >= bounded("DEMO_KEEP",300,1,20000) + bounded("DEMO_MAX_BATCHES",500,1,20000):
+            raise SystemExit("Demo staging full. Start workers and allow cleanup to run; pending and failed batches are protected.")
         if command.exists():
             raise SystemExit("Another demo command is pending. Wait for it to start; no new command accepted.")
         ingest.marker(command,[role,n])

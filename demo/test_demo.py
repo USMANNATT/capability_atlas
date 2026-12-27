@@ -12,22 +12,47 @@ from atlas.workers.store import verified
 
 
 class DemoChecks(unittest.TestCase):
-    def test_burst_reserves_remaining_capacity(self):
-        with TemporaryDirectory() as tmp, patch.object(demo, "ROOT", Path(tmp)), \
-                patch.dict(os.environ, DEMO_MAX_BATCHES="100"), \
-                patch.object(demo.sys, "argv", ["demo","burst","10"]):
-            progress = Path(tmp)/"progress.json"
-            command = Path(tmp)/"command.json"
-            progress.write_text(json.dumps(dict(count=85, remaining=6)))
-            with self.assertRaisesRegex(SystemExit, "9 available"):
+    def test_rolling_capacity(self):
+        with TemporaryDirectory() as tmp, patch.object(demo,"ROOT",Path(tmp)), \
+                patch.dict(os.environ,DEMO_MAX_BATCHES="1",DEMO_KEEP="1"), \
+                patch.object(demo.sys,"argv",["demo","burst","10"]):
+            (demo.ROOT/"progress.json").write_text('{"count":999999}')
+            folders = [demo.ROOT/("de"+str(i)*30) for i in range(2)]
+            for folder in folders:
+                folder.mkdir()
+            with self.assertRaisesRegex(SystemExit,"staging full"):
                 demo.main()
-            self.assertFalse(command.exists())
-            progress.write_text(json.dumps(dict(count=90)))
+            folders[0].rmdir()
             demo.main()
-            progress.write_text(json.dumps(dict(count=100)))
-            with self.assertRaisesRegex(SystemExit, "Demo limit"):
-                demo.main()
-            self.assertEqual(json.loads(command.read_text()), ["burst",10])
+            self.assertEqual(json.loads((demo.ROOT/"command.json").read_text()),["burst",10])
+
+    def test_retention(self):
+        demo.guard("generate")
+        with TemporaryDirectory() as tmp, patch.object(demo,"ROOT",Path(tmp)), \
+                demo.psycopg.connect() as db:
+            # Temporary tables shadow all production names for this connection.
+            for table in ("batches","records","assessments","batch_counts","batch_files",
+                          "processing_errors","claims","claim_evidence"):
+                db.execute(f"CREATE TEMP TABLE {table} (LIKE public.{table} INCLUDING DEFAULTS INCLUDING IDENTITY)")
+            keys = ["de"+str(i)*30 for i in range(8)]
+            for i,status in enumerate(("done","failed","pending","processing","done","done","done","done")):
+                key = keys[i]
+                db.execute("""INSERT INTO batches(batch_id,status,source,raw_path,updated_at)
+                    VALUES (%s,%s,'demo','manifest',to_timestamp(%s))""",(key,status,i))
+                if i == 4:  # previously pruned raw data
+                    continue
+                folder = demo.ROOT/key
+                folder.mkdir()
+                (folder/"manifest.json").write_text(json.dumps(dict(batch_id=key,synthetic=True)))
+                if i != 5:
+                    (folder/"confirmed.json").touch()
+            db.execute("INSERT INTO batch_counts VALUES (%s,1,1,0,0)",(keys[0],))
+            self.assertEqual(demo.prune(db,1,keys[6]),2)
+            expected = set(keys)-{keys[0],keys[4]}
+            self.assertEqual({r[0] for r in db.execute("SELECT batch_id FROM batches")},expected)
+            self.assertEqual({p.name for p in demo.ROOT.iterdir()},expected)
+            self.assertEqual(db.execute("SELECT count(*) FROM batch_counts").fetchone()[0],0)
+            self.assertEqual(demo.prune(db,1,keys[6]),0)
 
     def test_guard(self):
         demo.guard("generate")
