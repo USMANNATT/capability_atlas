@@ -1,32 +1,111 @@
 # City Pulse · Capability Atlas
 
-## Start the isolated live demo (no real API calls)
+## Start here: choose ONE command
+
+Run from the project root in the Codespace terminal. Docker must be running.
+The normal pipeline **calls live APIs and consumes queued messages immediately**.
+It needs the existing private `.env` settings: `ATLAS_PASSWORD`, `PGPASSWORD`
+and `GF_SECURITY_ADMIN_PASSWORD`. The demo uses synthetic data only.
+
+### 1. Normal pipeline only
+
+```bash
+docker compose -p city-pulse -f compose.yaml up -d --build --wait
+```
+
+### 2. Live demo only (recommended for testing)
 
 ```bash
 docker compose -p atlas-demo -f compose.demo.yml up -d --build
 ```
 
-Open [Demo Grafana](http://localhost:33000) or the [synthetic app](http://localhost:38080).
-This builds the demo images locally from the `live-demo` target of
-[Dockerfile.worker](Dockerfile.worker). No separate “demo-image” download or
-real credentials are needed. [Demo guide: architecture, scaling, failure tests and reset](docs/live-demo.md).
-
-## Start the real project after reopening Codespaces
-
-**Upgrading from cron?** First use `crontab -e` to remove only the old
-minute-17 Atlas ingest line. Leave unrelated entries intact. Compose now schedules collection.
-
-Run this in the VS Code terminal from the project root, with `ATLAS_PASSWORD`,
-`PGPASSWORD` and a distinct `GF_SECURITY_ADMIN_PASSWORD` set in the root `.env` file.
+### 3. Both pipelines together
 
 ```bash
-docker compose build ingest && docker compose up -d --build --wait
+docker compose -p city-pulse -f compose.yaml up -d --build --wait && docker compose -p atlas-demo -f compose.demo.yml up -d --build
 ```
 
-This starts the ingestion scheduler, broker, database, four workers, claim
-scheduler, dashboard and monitoring. **Live checks and queued work start immediately.**
-Open port 8080 for the app, 3000 for Grafana. Check `docker compose ps` and
-`docker compose logs -f ingestion-scheduler`. The Codespace must stay awake.
+Each command starts the named project(s); it does not stop another running
+project. Compose starts both schedulers in the normal pipeline. **Do not start
+host cron**: the old minute-17 collection job would duplicate ingestion.
+The optional one-shot image is separate: run `docker compose build ingest` only
+if needed for manual collection. Keep the Codespace awake.
+
+### Open the dashboards
+
+Allow startup time for RabbitMQ and Grafana. In Codespaces use **Ports → Open
+in Browser**, or run this to print the exact private HTTPS links for your Codespace:
+
+```bash
+gh codespace ports -c "$CODESPACE_NAME"
+```
+
+| Service | Normal (local forwarding) | Demo (local forwarding) |
+|---|---|---|
+| Grafana | [At a glance](http://localhost:3000/d/atlas-glance) | [Live Demo](http://localhost:33000/d/atlas-live-demo) |
+| Application | [8080](http://localhost:8080) | [38080](http://localhost:38080) |
+| RabbitMQ | [15672](http://localhost:15672/#/queues) | [35672](http://localhost:35672/#/queues) |
+| Prometheus | [9090](http://localhost:9090/targets) | [39090](http://localhost:39090/targets) |
+| Pushgateway | [9091](http://localhost:9091) | Internal only |
+
+Grafana opens in viewer mode for the demo. For demo RabbitMQ use `synthetic` /
+`local-demo-only`, vhost `demo`. Normal RabbitMQ uses `atlas` and the private
+`ATLAS_PASSWORD`. Never make these ports public.
+
+### Five tests for your viva — demo only
+
+Start option 2 or 3. Open demo Grafana and RabbitMQ → Queues → `synthetic.batches`.
+Run each step separately in the same Bash terminal. Wait for the previous step
+to finish before continuing. Define this shortcut once:
+
+```bash
+demo_stack() { docker compose -p atlas-demo -f compose.demo.yml "$@"; }
+```
+
+1. **Normal flow.** Run `demo_stack logs -f generator worker`. Match a generated
+   batch ID to a worker's `done` log. Watch Generated, Processed and Stored records
+   rise. Press Ctrl+C to leave the logs; services keep running.
+2. **Worker failure and recovery.** Run `demo_stack stop worker`, then
+   `demo/control burst 10`. Wait for OFFLINE and the Ready count to rise.
+   Run `demo_stack start worker`. Ready should fall as workers acknowledge batches.
+3. **Horizontal scaling.** Run `demo_stack up -d --scale worker=1 worker`,
+   then `demo/control burst 60`. While work is waiting, run
+   `demo_stack up -d --scale worker=5 worker`. Compare Active workers, Processing
+   and Records / min. Restore with `demo_stack up -d --scale worker=2 worker`.
+4. **Validation, duplicate and dead letter.** Run `demo/control invalid` and check
+   skipped records with `demo_stack logs --tail 10 worker`. Run `demo/control duplicate`
+   and look for a duplicate event with zero writes. Then run `demo/control poison`.
+   After three failed checks, `synthetic.batches.dead` should increase by one.
+   Wait for each event before issuing the next command.
+5. **Database outage.** Run `demo_stack stop postgres`. Wait 20–30 seconds,
+   then check `demo_stack logs --tail 10 worker` for `database_retry`. RabbitMQ
+   holds unacknowledged deliveries. Run `demo_stack start postgres` and confirm
+   PostgreSQL returns to UP and the backlog drains.
+
+### Check or stop either pipeline without deleting data
+
+```bash
+docker compose -p city-pulse -f compose.yaml ps
+docker compose -p atlas-demo -f compose.demo.yml ps
+```
+
+Stop the normal pipeline:
+```bash
+docker compose -p city-pulse -f compose.yaml stop
+```
+
+Stop the demo:
+```bash
+docker compose -p atlas-demo -f compose.demo.yml stop
+```
+
+Stop both:
+```bash
+docker compose -p atlas-demo -f compose.demo.yml stop && docker compose -p city-pulse -f compose.yaml stop
+```
+
+[Full live demo guide, limits and explicit reset](docs/live-demo.md).
+The older `atlas-viva` lab is not needed for these tests.
 
 ## Pipeline health
 
