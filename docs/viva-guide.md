@@ -21,7 +21,7 @@ All commands below start with `scripts/demo/run`.
 |---|---|---|
 | burst 10 | Queues and Workers | Each synthetic delivery contains 250 stories, one invalid row and 11 test assessments. Stored rows grow. |
 | compare | Viva throughput and replica count | Runs 50 batches on one worker, waits for drain and rate-window separation, then repeats on four. Allow several minutes. Compare drain time too. CPU limits can mask gains. WorkerDown is expected while scaled down. |
-| scale 1 or scale 4 | Overview | DNS discovers replicas automatically. Expected count remains four for this experiment. |
+| scale 1 or scale 4 | At a glance | DNS discovers replicas automatically. Expected count remains four for this experiment. |
 | db-down then burst 32 | Database and queue | Keep PostgreSQL down for about 150 seconds. Four deliveries stay outstanding, waiting depth exceeds 20 and both database and backlog alerts should fire. |
 | kill then restart | Worker starts and redeliveries | During that outage kill worker 1 with a delivery in flight. Wait 20 seconds before restarting. RabbitMQ releases its work. A short gap can be invisible at scrape resolution. |
 | db-up | Viva and alert list | Wait up to a minute for connection backoff. Database returns to one, waiting depth reaches zero and alerts clear. |

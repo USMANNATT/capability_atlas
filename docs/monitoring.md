@@ -1,13 +1,13 @@
 # Pipeline health
 
-Start with [Overview](http://localhost:3000). Compare online and expected workers,
+Start with [At a glance](http://localhost:3000). Compare online and expected workers,
 then waiting work and failed attempts. Inspect freshness before trusting the
 claims dashboard. The top timestamp is time since the last successful run.
 A missing report means the job has not reported to this gateway.
 
 | Board | How to read it |
 |---|---|
-| Overview | Compare rates over a full minute. Published includes replays and dead-letter publications. Ready depth is the direct backlog measurement. Inspect firing alerts and the browser delivery charts. |
+| At a glance | Compare rates over a full minute. Published includes replays and dead-letter publications. Ready depth is the direct backlog measurement. Inspect firing alerts here and browser delivery under Data and database. |
 | Workers | Choose a replica. Busy is sampled, so short work can fall between scrapes. Check writes, skips, restarts and the distribution of durations. |
 | Queues | Ready messages wait for workers. Unacknowledged ones have been delivered. Redelivery after interruption is normal. |
 | Ingestion and sources | Compare the most recently reported source results with time since each success. A job can fail after a successful fetch. |
@@ -17,8 +17,8 @@ A missing report means the job has not reported to this gateway.
 
 ## At a glance
 
-Open **At a glance** from Overview for the last five minutes with a five-second
-refresh. The reciprocal link returns to Overview. The big value is the latest
+Grafana opens **At a glance** with a five-minute window and five-second
+refresh. Use the links at the top for more detail. The big value is the latest
 sample. The area below it shows recent history. Only the failure count looks
 back 15 minutes at each sample.
 
@@ -30,8 +30,12 @@ back 15 minutes at each sample.
 | Failed batches (last 15 min) | `(round(sum(increase(batches_dead_lettered_total[15m])))) or vector(0)` | batches_dead_lettered_total |
 | Records stored | `(sum(pipeline_records)) or vector(0)` | pipeline_records |
 | Claims on the dashboard | `(clamp_min(max(claims_written) - max(claims_insufficient_evidence), 0)) or vector(0)` | claims_written, claims_insufficient_evidence |
-| Last ingestion | `(clamp_min((time() - max(ingestion_last_success_timestamp_seconds > 0)) / 60, 0.001)) or vector(0)` | ingestion_last_success_timestamp_seconds |
+| Last ingestion | `(clamp_min((time() - max(source_success_timestamp_seconds > 0 or ingestion_last_success_timestamp_seconds > 0)) / 60, 0.001)) or vector(0)` | source_success_timestamp_seconds, ingestion_last_success_timestamp_seconds |
 | Last aggregation | `(clamp_min((time() - max(aggregation_last_success_timestamp_seconds > 0)) / 60, 0.001)) or vector(0)` | aggregation_last_success_timestamp_seconds |
+| Scheduled sources | `((max(source_health) > 1) or (min(source_health >= 0) == 0) or max(source_health >= 0)) + 1 or vector(0)` | source_health: failures and delays take priority over waiting and fresh. Disabled sources are ignored. |
+| Active alerts | `sum(grafana_alerting_alerts{state="alerting"}) or vector(0)` | grafana_alerting_alerts |
+| Dead letters | `max(pipeline:dead) or vector(0)` | pipeline:dead |
+| Failed attempts · 15 min | `round(sum(increase(batches_failed_total[15m]))) or vector(0)` | batches_failed_total |
 
 **Reading zeros.** A missing scrape must never suggest success. The pipeline
 requires each core check to answer. Worker count uses the expected replica
@@ -86,8 +90,8 @@ implicit. The last column identifies the board or diagnostic use.
 
 | Metric | Type | Additional labels | Meaning | Board |
 |---|---|---|---|---|
-| batches_processed_total | C | — | Committed new batches acknowledged | Overview, Viva |
-| batches_failed_total | C | — | Unsuccessful attempts including retries | Overview |
+| batches_processed_total | C | — | Committed new batches acknowledged | At a glance, Viva |
+| batches_failed_total | C | — | Unsuccessful attempts including retries | At a glance |
 | batches_retried_total | C | — | Negative acknowledgements with requeue | Workers |
 | batches_dead_lettered_total | C | — | Confirmed dead-letter publications settled | Workers, diagnostics |
 | rows_written_total | C | — | Committed records inserted or updated | Workers |
@@ -99,7 +103,7 @@ implicit. The last column identifies the board or diagnostic use.
 | worker_started_timestamp_seconds | G | — | Process start time | Workers |
 | worker_last_success_timestamp_seconds | G | — | Last successful new delivery, zero before first | Workers, diagnostics |
 | worker_info | G | version | Replica identity | Worker selector |
-| batch_processing_seconds | H | — | Delivery through settlement, including backoff | Workers, Overview |
+| batch_processing_seconds | H | — | Delivery through settlement, including backoff | Workers, At a glance |
 | ai_calls_total | C | model,status | Primary or fallback attempts and cached answers | AI |
 | ai_call_latency_seconds | H | — | Provider attempt duration | AI |
 | ai_503_total | C | — | Provider unavailable responses | AI |
@@ -108,12 +112,12 @@ implicit. The last column identifies the board or diagnostic use.
 | ai_daily_calls_used, ai_daily_cap | G | — | Committed request budget used and configured limit | AI |
 | ai_circuit_breaker_open | G | — | Breaker state for latest helper instance | AI |
 | ai_active_model | G | model | Last selected route | AI |
-| active_websocket_connections | G | — | Active WebSocket handlers | Overview |
-| websocket_messages_pushed_total | C | — | Refresh messages sent | Overview |
-| http_requests_total | C | route,status | Bounded route and status class | Overview |
-| http_request_duration_seconds | H | route | HTTP handler duration | Overview |
+| active_websocket_connections | G | — | Active WebSocket handlers | Data and database |
+| websocket_messages_pushed_total | C | — | Refresh messages sent | Data and database |
+| http_requests_total | C | route,status | Bounded route and status class | Data and database |
+| http_request_duration_seconds | H | route | HTTP handler duration | Data and database |
 | ingestion_last_run_timestamp_seconds, aggregation_last_run_timestamp_seconds | G | — | Most recent completed attempt | Job diagnostics |
-| ingestion_last_success_timestamp_seconds, aggregation_last_success_timestamp_seconds | G | — | Last successful job completion | Overview |
+| ingestion_last_success_timestamp_seconds, aggregation_last_success_timestamp_seconds | G | — | Last successful job completion | At a glance |
 | ingestion_last_run_success, aggregation_last_run_success | G | — | Latest result, one for success | Ingestion |
 | ingestion_duration_seconds, aggregation_duration_seconds | G | — | Latest job time | Ingestion |
 | fetch_success, fetch_duration_seconds, bytes_fetched | G | source | All requests succeeded, elapsed seconds and bytes in last source group | Ingestion |
@@ -126,18 +130,18 @@ implicit. The last column identifies the board or diagnostic use.
 | pipeline_records | G | source,tier | Stored record count | Data, Viva |
 | pipeline_claims | G | domain | Retained claim count | Data |
 | pipeline_processing_errors | G | stage | Stored processing errors | Data |
-| expected_workers | G | — | Configured baseline | Overview, Viva |
-| up, pg_up | G | job | Scrape and database availability | Overview, Data |
+| expected_workers | G | — | Configured baseline | At a glance, Viva |
+| up, pg_up | G | job | Scrape and database availability | At a glance, Data |
 | pg_stat_activity_count, pg_database_size_bytes | G | datname and exporter dimensions | Connections and database size | Data |
 | pg_stat_database_xact_commit | C | datname | Committed transactions | Data |
-| rabbitmq_queue_messages, rabbitmq_queue_messages_ready, rabbitmq_queue_messages_unacked, rabbitmq_queue_consumers | G | queue,vhost | Main and dead queue occupancy and consumers | Queues, Overview |
+| rabbitmq_queue_messages, rabbitmq_queue_messages_ready, rabbitmq_queue_messages_unacked, rabbitmq_queue_consumers | G | queue,vhost | Main and dead queue occupancy and consumers | Queues, At a glance |
 | rabbitmq_global_messages_received_total, rabbitmq_global_messages_delivered_total, rabbitmq_global_messages_acknowledged_total, rabbitmq_global_messages_redelivered_total | C | protocol and broker dimensions | Broker traffic | Queues, Viva |
-| grafana_alerting_alerts | G | state | Grafana alert instances | Overview, Viva |
+| grafana_alerting_alerts | G | state | Grafana alert instances | At a glance, Viva |
 | container_cpu_usage_seconds_total, container_memory_working_set_bytes | C, G | Compose service and replica | Optional CPU time and memory | Workers |
-| pipeline:workers, pipeline:ready, pipeline:dead | recorded | — | Reachable workers, ready depth and quarantined depth | Overview, Viva |
-| pipeline:batches_per_minute, worker:batches_per_minute | recorded | — or worker | Successful throughput | Overview, Viva |
-| pipeline:error_ratio, queue:backlog_growth | recorded | — | Failed attempt fraction and ready depth slope | Overview, Queues |
-| worker:batch_p50_seconds, worker:batch_p95_seconds | recorded | worker | Median and 95th percentile durations | Diagnostics, Overview |
+| pipeline:workers, pipeline:ready, pipeline:dead | recorded | — | Reachable workers, ready depth and quarantined depth | At a glance, Viva |
+| pipeline:batches_per_minute, worker:batches_per_minute | recorded | — or worker | Successful throughput | At a glance, Viva |
+| pipeline:error_ratio, queue:backlog_growth | recorded | — | Failed attempt fraction and ready depth slope | At a glance, Queues |
+| worker:batch_p50_seconds, worker:batch_p95_seconds | recorded | worker | Median and 95th percentile durations | Diagnostics, At a glance |
 
 ## Alerts and changes
 

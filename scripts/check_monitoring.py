@@ -56,15 +56,15 @@ def main():
     end = int(time.time())
     count = 0
     files = sorted(BOARDS.glob("*.json"))
-    if len(files)!=8 or not (BOARDS/"glance.json").is_file():
-        failures.append("Expected eight dashboards including At a glance")
+    if len(files)!=7 or (BOARDS/"overview.json").exists() or not (BOARDS/"glance.json").is_file():
+        failures.append("Expected seven dashboards including At a glance")
     for path in files:
         board = json.loads(path.read_text())
         glance = path.stem == "glance"
         if glance:
             kinds = [item["type"] for item in board["panels"]]
-            if kinds.count("stat") != 8 or kinds.count("timeseries") != 2:
-                failures.append("At a glance must contain eight stats and two charts")
+            if kinds.count("stat") != 12 or kinds.count("timeseries") != 3:
+                failures.append("At a glance must contain twelve stats and three charts")
         for panel in board["panels"]:
             for target in panel.get("targets",[]):
                 count += 1

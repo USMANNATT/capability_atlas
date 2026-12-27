@@ -15,8 +15,8 @@
   "links": [
     {
       "type": "link",
-      "title": "Overview",
-      "url": "/d/atlas-overview",
+      "title": "At a glance",
+      "url": "/d/atlas-glance",
       "keepTime": true
     },
     {
@@ -90,7 +90,7 @@
       "id": 2,
       "title": "Workers online",
       "type": "stat",
-      "description": "Compare this with the configured worker count. Check hourly cron, upstream availability and the collector log.",
+      "description": "Compare this with the configured worker count. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 0,
         "y": 1,
@@ -100,7 +100,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "pipeline:workers",
+          "expr": "(max(pipeline:workers) >= 0) or vector(-1)",
           "legendFormat": "Workers online",
           "datasource": {
             "type": "prometheus",
@@ -152,7 +152,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No report yet",
+          "noValue": "Metric unavailable",
           "thresholds": {
             "mode": "percentage",
             "steps": [
@@ -173,7 +173,18 @@
           "color": {
             "mode": "thresholds"
           },
-          "min": 0
+          "min": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Metric unavailable",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },
@@ -197,7 +208,7 @@
       "id": 3,
       "title": "Batches waiting",
       "type": "stat",
-      "description": "A growing queue means processing is behind. Check hourly cron, upstream availability and the collector log.",
+      "description": "A growing queue means processing is behind. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 6,
         "y": 1,
@@ -207,7 +218,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(pipeline:ready) or vector(0)",
+          "expr": "(max(max(pipeline:ready) or vector(0)) >= 0) or vector(-1)",
           "legendFormat": "Batches waiting",
           "datasource": {
             "type": "prometheus",
@@ -247,7 +258,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No report yet",
+          "noValue": "Metric unavailable",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -268,7 +279,18 @@
           "color": {
             "mode": "thresholds"
           },
-          "min": 0
+          "min": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Metric unavailable",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       }
@@ -277,7 +299,7 @@
       "id": 4,
       "title": "Last aggregation · age",
       "type": "stat",
-      "description": "A long delay means dashboard claims may be stale. Check hourly cron, upstream availability and the collector log.",
+      "description": "A long delay means dashboard claims may be stale. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 12,
         "y": 1,
@@ -287,7 +309,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "time() - max(aggregation_last_success_timestamp_seconds)",
+          "expr": "(max(time() - max(aggregation_last_success_timestamp_seconds > 0)) >= 0) or vector(-1)",
           "legendFormat": "Last aggregation · age",
           "datasource": {
             "type": "prometheus",
@@ -327,7 +349,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "s",
-          "noValue": "No report yet",
+          "noValue": "No run yet",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -348,7 +370,18 @@
           "color": {
             "mode": "thresholds"
           },
-          "min": 0
+          "min": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "No run yet",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       }
@@ -357,7 +390,7 @@
       "id": 5,
       "title": "Failed sources",
       "type": "stat",
-      "description": "Look at the source status below to identify the failure. Check hourly cron, upstream availability and the collector log.",
+      "description": "Look at the source status below to identify the failure. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 18,
         "y": 1,
@@ -367,7 +400,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(source_health == 3) or vector(0)",
+          "expr": "(max(sum(source_health == bool 3)) >= 0) or vector(-1)",
           "legendFormat": "Failed sources",
           "datasource": {
             "type": "prometheus",
@@ -407,7 +440,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No report yet",
+          "noValue": "Metric unavailable",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -428,7 +461,18 @@
           "color": {
             "mode": "thresholds"
           },
-          "min": 0
+          "min": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Metric unavailable",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       }
@@ -450,7 +494,7 @@
       "id": 7,
       "title": "Current status",
       "type": "stat",
-      "description": "A source is delayed when overdue by more than one minute or waiting for a provider pause. Check hourly cron, upstream availability and the collector log.",
+      "description": "A source is delayed when overdue by more than one minute or waiting for a provider pause. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 0,
         "y": 6,
@@ -550,7 +594,7 @@
       "id": 8,
       "title": "Time since last success",
       "type": "bargauge",
-      "description": "Times follow each source's own interval. Disabled or unreported sources have no timer. Check hourly cron, upstream availability and the collector log.",
+      "description": "Times follow each source's own interval. Disabled or unreported sources have no timer. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 0,
         "y": 11,
@@ -622,7 +666,7 @@
       "id": 9,
       "title": "Next check in",
       "type": "bargauge",
-      "description": "Times follow each source's own interval. Disabled or unreported sources have no timer. Check hourly cron, upstream availability and the collector log.",
+      "description": "Times follow each source's own interval. Disabled or unreported sources have no timer. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 12,
         "y": 11,
@@ -707,7 +751,7 @@
       "id": 11,
       "title": "Successful checks",
       "type": "timeseries",
-      "description": "Includes unchanged checks. Flat lines beyond the interval warrant investigation. Check hourly cron, upstream availability and the collector log.",
+      "description": "Includes unchanged checks. Flat lines beyond the interval warrant investigation. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 0,
         "y": 19,
@@ -842,7 +886,7 @@
       "id": 12,
       "title": "Failed checks",
       "type": "timeseries",
-      "description": "Repeated failures indicate a provider, storage or broker issue. Check hourly cron, upstream availability and the collector log.",
+      "description": "Repeated failures indicate a provider, storage or broker issue. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 12,
         "y": 19,
@@ -977,7 +1021,7 @@
       "id": 13,
       "title": "Check duration",
       "type": "timeseries",
-      "description": "The latest attempt includes staging and publication. Watch for a sustained rise. Check hourly cron, upstream availability and the collector log.",
+      "description": "The latest attempt includes staging and publication. Watch for a sustained rise. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 0,
         "y": 26,
@@ -1112,7 +1156,7 @@
       "id": 14,
       "title": "Checks with no changes",
       "type": "timeseries",
-      "description": "These successful polls did not need a new queue message. Check hourly cron, upstream availability and the collector log.",
+      "description": "These successful polls did not need a new queue message. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 12,
         "y": 26,
@@ -1260,7 +1304,7 @@
       "id": 16,
       "title": "Records read",
       "type": "timeseries",
-      "description": "Cumulative counts from completed per-source batches. Identical captures are skipped before parsing. Check hourly cron, upstream availability and the collector log.",
+      "description": "Cumulative counts from completed per-source batches. Identical captures are skipped before parsing. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 0,
         "y": 34,
@@ -1395,7 +1439,7 @@
       "id": 17,
       "title": "New records stored",
       "type": "timeseries",
-      "description": "Cumulative counts from completed per-source batches. Identical captures are skipped before parsing. Check hourly cron, upstream availability and the collector log.",
+      "description": "Cumulative counts from completed per-source batches. Identical captures are skipped before parsing. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 12,
         "y": 34,
@@ -1530,7 +1574,7 @@
       "id": 18,
       "title": "Changed records stored",
       "type": "timeseries",
-      "description": "Cumulative counts from completed per-source batches. Identical captures are skipped before parsing. Check hourly cron, upstream availability and the collector log.",
+      "description": "Cumulative counts from completed per-source batches. Identical captures are skipped before parsing. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 0,
         "y": 41,
@@ -1665,7 +1709,7 @@
       "id": 19,
       "title": "Duplicates, older or unchanged rows skipped",
       "type": "timeseries",
-      "description": "Cumulative counts from completed per-source batches. Identical captures are skipped before parsing. Check hourly cron, upstream availability and the collector log.",
+      "description": "Cumulative counts from completed per-source batches. Identical captures are skipped before parsing. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 12,
         "y": 41,
@@ -1813,7 +1857,7 @@
       "id": 21,
       "title": "Fetch time per source",
       "type": "timeseries",
-      "description": "Rising fetch times can indicate upstream throttling. Check hourly cron, upstream availability and the collector log.",
+      "description": "Rising fetch times can indicate upstream throttling. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 0,
         "y": 49,
@@ -1948,7 +1992,7 @@
       "id": 22,
       "title": "Bytes downloaded per source",
       "type": "timeseries",
-      "description": "A sudden drop could signal a partial response. Check hourly cron, upstream availability and the collector log.",
+      "description": "A sudden drop could signal a partial response. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 12,
         "y": 49,
@@ -2096,7 +2140,7 @@
       "id": 24,
       "title": "Batches published · last run",
       "type": "stat",
-      "description": "Zero is normal for a successful unchanged check. Check hourly cron, upstream availability and the collector log.",
+      "description": "Zero is normal for a successful unchanged check. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 0,
         "y": 57,
@@ -2106,7 +2150,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "batches_published",
+          "expr": "(max(batches_published) >= 0) or vector(-1)",
           "legendFormat": "Batches published · last run",
           "datasource": {
             "type": "prometheus",
@@ -2146,7 +2190,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No report yet",
+          "noValue": "No run yet",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -2159,7 +2203,18 @@
           "color": {
             "mode": "thresholds"
           },
-          "min": 0
+          "min": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "No run yet",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       }
@@ -2168,7 +2223,7 @@
       "id": 25,
       "title": "Last collection succeeded",
       "type": "stat",
-      "description": "False means the collector failed. Check hourly cron, upstream availability and the collector log.",
+      "description": "False means the collector failed. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 6,
         "y": 57,
@@ -2178,7 +2233,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "ingestion_last_run_success",
+          "expr": "(max(ingestion_last_run_success) >= 0) or vector(-1)",
           "legendFormat": "Last collection succeeded",
           "datasource": {
             "type": "prometheus",
@@ -2218,7 +2273,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "bool",
-          "noValue": "No report yet",
+          "noValue": "No run yet",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -2240,7 +2295,18 @@
             "mode": "thresholds"
           },
           "min": 0,
-          "max": 1
+          "max": 1,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "No run yet",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       }
@@ -2249,7 +2315,7 @@
       "id": 26,
       "title": "Pending retries",
       "type": "stat",
-      "description": "Pending counts database retries only. Check hourly cron, upstream availability and the collector log.",
+      "description": "Pending counts database retries only. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 12,
         "y": 57,
@@ -2259,7 +2325,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "pipeline_batches{status=\"pending\"}",
+          "expr": "(max(pipeline_batches{status=\"pending\"}) >= 0) or vector(-1)",
           "legendFormat": "Pending retries",
           "datasource": {
             "type": "prometheus",
@@ -2299,7 +2365,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No report yet",
+          "noValue": "Metric unavailable",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -2320,7 +2386,18 @@
           "color": {
             "mode": "thresholds"
           },
-          "min": 0
+          "min": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Metric unavailable",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       }
@@ -2329,7 +2406,7 @@
       "id": 27,
       "title": "Oldest pending retry",
       "type": "stat",
-      "description": "Check delivery retries above ten minutes. Check hourly cron, upstream availability and the collector log.",
+      "description": "Check delivery retries above ten minutes. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 18,
         "y": 57,
@@ -2339,7 +2416,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "oldest_pending_batch_age_seconds",
+          "expr": "(max(oldest_pending_batch_age_seconds) >= 0) or vector(-1)",
           "legendFormat": "Oldest pending retry",
           "datasource": {
             "type": "prometheus",
@@ -2379,7 +2456,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "s",
-          "noValue": "No report yet",
+          "noValue": "Metric unavailable",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -2400,7 +2477,18 @@
           "color": {
             "mode": "thresholds"
           },
-          "min": 0
+          "min": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Metric unavailable",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       }
@@ -2409,7 +2497,7 @@
       "id": 28,
       "title": "Participating sources · batches published",
       "type": "bargauge",
-      "description": "A changed source publishes one message. Unchanged polls publish none. Check hourly cron, upstream availability and the collector log.",
+      "description": "A changed source publishes one message. Unchanged polls publish none. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 0,
         "y": 61,
@@ -2481,7 +2569,7 @@
       "id": 29,
       "title": "Aggregation succeeded · 1 means yes",
       "type": "timeseries",
-      "description": "Zero means the latest claims rebuild failed. Check hourly cron, upstream availability and the collector log.",
+      "description": "Zero means the latest claims rebuild failed. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 12,
         "y": 61,
@@ -2624,7 +2712,7 @@
       "id": 30,
       "title": "Job durations",
       "type": "timeseries",
-      "description": "Compare durations with configured job intervals. Check hourly cron, upstream availability and the collector log.",
+      "description": "Compare durations with configured job intervals. Check ingestion-scheduler logs, upstream availability and the collector log.",
       "gridPos": {
         "x": 0,
         "y": 68,

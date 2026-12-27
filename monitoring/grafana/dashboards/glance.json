@@ -15,12 +15,6 @@
   "links": [
     {
       "type": "link",
-      "title": "Overview",
-      "url": "/d/atlas-overview",
-      "keepTime": false
-    },
-    {
-      "type": "link",
       "title": "Workers",
       "url": "/d/atlas-workers",
       "keepTime": true
@@ -694,7 +688,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(clamp_min((time() - max(ingestion_last_success_timestamp_seconds > 0)) / 60, 0.001)) or vector(0)",
+          "expr": "(clamp_min((time() - max(source_success_timestamp_seconds > 0 or ingestion_last_success_timestamp_seconds > 0)) / 60, 0.001)) or vector(0)",
           "legendFormat": "Last ingestion",
           "datasource": {
             "type": "prometheus",
@@ -879,7 +873,7 @@
     {
       "id": 11,
       "type": "row",
-      "title": "Is work keeping up?",
+      "title": "Is the data fresh?",
       "collapsed": false,
       "panels": [],
       "gridPos": {
@@ -891,12 +885,425 @@
     },
     {
       "id": 12,
+      "title": "Scheduled sources",
+      "type": "stat",
+      "description": "Checks each enabled source against its own schedule. Open Ingestion and sources for individual times.",
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(((max(source_health) > 1) or (min(source_health >= 0) == 0) or max(source_health >= 0)) + 1) or vector(0)",
+          "legendFormat": "Scheduled sources",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prom"
+          },
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+      },
+      "options": {
+        "graphMode": "area",
+        "colorMode": "value",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "horizontal",
+        "wideLayout": false,
+        "text": {
+          "valueSize": 44
+        },
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "Unavailable",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "gray"
+              },
+              {
+                "value": 2,
+                "color": "green"
+              },
+              {
+                "value": 3,
+                "color": "yellow"
+              },
+              {
+                "value": 4,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "min": 0,
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "Unavailable",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Off or unavailable",
+                  "color": "gray"
+                },
+                "1": {
+                  "text": "Waiting",
+                  "color": "gray"
+                },
+                "2": {
+                  "text": "Fresh",
+                  "color": "green"
+                },
+                "3": {
+                  "text": "Delayed",
+                  "color": "yellow"
+                },
+                "4": {
+                  "text": "Failed",
+                  "color": "red"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 13,
+      "title": "Active alerts",
+      "type": "stat",
+      "description": "Open the alert list below for details.",
+      "gridPos": {
+        "x": 6,
+        "y": 13,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum(grafana_alerting_alerts{state=\"alerting\"})) or vector(0)",
+          "legendFormat": "Active alerts",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prom"
+          },
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+      },
+      "options": {
+        "graphMode": "area",
+        "colorMode": "value",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "horizontal",
+        "wideLayout": false,
+        "text": {
+          "valueSize": 44
+        },
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "Unavailable",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "min": 0,
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "Unavailable",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "0",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 14,
+      "title": "Dead letters",
+      "type": "stat",
+      "description": "Batches waiting for investigation after retries ran out.",
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(max(pipeline:dead)) or vector(0)",
+          "legendFormat": "Dead letters",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prom"
+          },
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+      },
+      "options": {
+        "graphMode": "area",
+        "colorMode": "value",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "horizontal",
+        "wideLayout": false,
+        "text": {
+          "valueSize": 44
+        },
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "Unavailable",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "min": 0,
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "Unavailable",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "0",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 15,
+      "title": "Failed attempts · 15 min",
+      "type": "stat",
+      "description": "Includes retries, even if the batch later succeeded.",
+      "gridPos": {
+        "x": 18,
+        "y": 13,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(round(sum(increase(batches_failed_total[15m])))) or vector(0)",
+          "legendFormat": "Failed attempts · 15 min",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prom"
+          },
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+      },
+      "options": {
+        "graphMode": "area",
+        "colorMode": "value",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "horizontal",
+        "wideLayout": false,
+        "text": {
+          "valueSize": 44
+        },
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "Unavailable",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "min": 0,
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "Unavailable",
+                  "color": "gray"
+                }
+              }
+            },
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "0",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 16,
+      "type": "row",
+      "title": "Is work keeping up?",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 17,
       "title": "Batches waiting over time",
       "type": "timeseries",
       "description": "The dashed line marks 20 waiting messages. More than 20 for two minutes triggers an alert.",
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 19,
         "w": 12,
         "h": 7
       },
@@ -1029,13 +1436,13 @@
       }
     },
     {
-      "id": 13,
+      "id": 18,
       "title": "Batches published vs processed per minute",
       "type": "timeseries",
       "description": "A sustained gap with more published than processed means backlog is growing. Replays and dead letters also count as broker traffic. Check waiting batches for the actual depth.",
       "gridPos": {
         "x": 12,
-        "y": 13,
+        "y": 19,
         "w": 12,
         "h": 7
       },
@@ -1173,6 +1580,186 @@
             ]
           }
         ]
+      }
+    },
+    {
+      "id": 19,
+      "type": "row",
+      "title": "Is anything failing?",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 20,
+      "title": "Failed attempts · share",
+      "type": "timeseries",
+      "description": "Over 10% is high.",
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "pipeline:error_ratio",
+          "legendFormat": "Failure ratio",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prom"
+          },
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "Waiting for activity",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 0.05,
+                "color": "yellow"
+              },
+              {
+                "value": 0.1,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "min": 0,
+          "max": 1,
+          "custom": {
+            "axisLabel": "Failed attempts",
+            "lineWidth": 2,
+            "fillOpacity": 7,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker-1"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#387AC7"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker-2"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9367CE"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker-3"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00A5AB"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker-4"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#C15C9F"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 90,
+      "title": "Which alerts are firing?",
+      "type": "alertlist",
+      "gridPos": {
+        "x": 12,
+        "y": 27,
+        "w": 12,
+        "h": 7
+      },
+      "description": "Open firing alerts for the recovery note. An empty list means no firing rules.",
+      "options": {
+        "showOptions": "current",
+        "maxItems": 10,
+        "stateFilter": {
+          "firing": true,
+          "pending": false,
+          "noData": false,
+          "normal": false,
+          "error": true
+        }
       }
     }
   ],

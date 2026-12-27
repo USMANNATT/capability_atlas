@@ -15,8 +15,8 @@
   "links": [
     {
       "type": "link",
-      "title": "Overview",
-      "url": "/d/atlas-overview",
+      "title": "At a glance",
+      "url": "/d/atlas-glance",
       "keepTime": true
     },
     {
@@ -81,7 +81,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "ai_circuit_breaker_open",
+          "expr": "(max(ai_circuit_breaker_open) >= 0) or vector(-1)",
           "legendFormat": "Breaker open · 1 means paused",
           "datasource": {
             "type": "prometheus",
@@ -121,7 +121,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No report yet",
+          "noValue": "Metric unavailable",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -142,7 +142,18 @@
           "color": {
             "mode": "thresholds"
           },
-          "min": 0
+          "min": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Metric unavailable",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       }
@@ -161,7 +172,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(ai_503_total[1m]))*60",
+          "expr": "(max(sum(rate(ai_503_total[1m]))*60) >= 0) or vector(-1)",
           "legendFormat": "503 responses per minute",
           "datasource": {
             "type": "prometheus",
@@ -201,7 +212,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No report yet",
+          "noValue": "Metric unavailable",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -222,7 +233,18 @@
           "color": {
             "mode": "thresholds"
           },
-          "min": 0
+          "min": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Metric unavailable",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       }
@@ -241,7 +263,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(ai_cache_hits_total[1m])) / clamp_min(sum(rate(ai_calls_total[1m])),0.000001)",
+          "expr": "(max(sum(rate(ai_cache_hits_total[1m])) / clamp_min(sum(rate(ai_calls_total[1m])),0.000001)) >= 0) or vector(-1)",
           "legendFormat": "Cache share · answers and calls",
           "datasource": {
             "type": "prometheus",
@@ -281,7 +303,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit",
-          "noValue": "No report yet",
+          "noValue": "Metric unavailable",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -295,7 +317,18 @@
             "mode": "thresholds"
           },
           "min": 0,
-          "max": 1
+          "max": 1,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Metric unavailable",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       }
@@ -314,7 +347,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(ai_daily_calls_used)/max(ai_daily_cap)",
+          "expr": "(max(max(ai_daily_calls_used)/max(ai_daily_cap)) >= 0) or vector(-1)",
           "legendFormat": "Daily limit used",
           "datasource": {
             "type": "prometheus",
@@ -354,7 +387,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit",
-          "noValue": "No report yet",
+          "noValue": "Metric unavailable",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -376,7 +409,18 @@
             "mode": "thresholds"
           },
           "min": 0,
-          "max": 1
+          "max": 1,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Metric unavailable",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       }

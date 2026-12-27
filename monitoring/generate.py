@@ -32,7 +32,7 @@ for name,expr,op,limit,delay,summary,action in alerts:
 config=dict(apiVersion=1,groups=[dict(orgId=1,name="Health",folder="Atlas",interval="10s",rules=rules)])
 (root/"provisioning/alerting/rules.yaml").write_text(json.dumps(config,indent=2)+"\n")
 
-boards = {"overview":"Overview","workers":"Workers","queues":"Queues","ingestion":"Ingestion and sources",
+boards = {"glance":"At a glance","workers":"Workers","queues":"Queues","ingestion":"Ingestion and sources",
           "data":"Data and database","ai":"AI enrichment","viva":"Viva board"}
 colors = ["#387AC7","#9367CE","#00A5AB","#C15C9F"]
 w = '{worker=~"$worker"}'
@@ -44,17 +44,15 @@ acked = rate("rabbitmq_global_messages_acknowledged_total")+" * 60"
 firing = 'sum(grafana_alerting_alerts{state="alerting"})'
 expected = 'max(expected_workers)'
 depth = 'pipeline:ready'
-age = 'time() - max(ingestion_last_success_timestamp_seconds)'
-agg = 'time() - max(aggregation_last_success_timestamp_seconds)'
+agg = 'time() - max(aggregation_last_success_timestamp_seconds > 0)'
 worker_rate = 'worker:batches_per_minute'+w
 db = 'min(pg_up)'
 idle = 'Waiting for activity'
 guide = {
     "glance":"",
-    "overview":"Check workers, broker and database before scaling.",
     "workers":"Look for uneven load or repeated retries. Inspect worker logs.",
     "queues":"A sustained rise means workers are falling behind. Check consumers and database health.",
-    "ingestion":"Check hourly cron, upstream availability and the collector log.",
+    "ingestion":"Check ingestion-scheduler logs, upstream availability and the collector log.",
     "data":"Investigate database availability, slow writes or validation errors.",
     "ai":"Check provider errors, cache and the daily budget. Templates remain available.",
     "viva":"Compare the change with demo markers. Restore stopped services and verify catch-up."
@@ -136,7 +134,11 @@ def panel(title,expr,legend,unit="short",kind="timeseries",width=12,limits=None,
 
 
 def tile(title,q,unit="short",limits=None,width=6,note=""):
-    panel(title,q,title,unit,"stat",width,limits,note,"No report yet",height=4)
+    # Reserve a negative value for missing telemetry. All tile measurements are nonnegative.
+    missing = "No run yet" if title in ("Last aggregation · age","Batches published · last run","Last collection succeeded") else "Metric unavailable"
+    panel(title,f"(max({q}) >= 0) or vector(-1)",title,unit,"stat",width,limits,note,missing,height=4)
+    panels[-1]["fieldConfig"]["defaults"]["mappings"] = [
+        dict(type="value", options={"-1":dict(text=missing,color="gray")})]
 
 
 def save():
@@ -152,57 +154,15 @@ def save():
                 variable["query"]="label_values(source_health, source)"
     d=dict(uid="atlas-"+board,title=boards[board],tags=["Capability Atlas"],schemaVersion=39,
         timezone="browser",editable=False,refresh="5s",time={"from":"now-15m","to":"now"},
-        links=[dict(type="link",title=v,url="/d/atlas-"+k,keepTime=True) for k,v in boards.items() if k!=board and k!="glance"],
+        links=[dict(type="link",title=v,url="/d/atlas-"+k,keepTime=True) for k,v in boards.items() if k!=board],
         templating=dict(list=variables),panels=panels,
         annotations=dict(list=[dict(name="Demo",type="tags",tags=["atlas-demo"],enable=True,
                          datasource=dict(type="grafana",uid="-- Grafana --"),iconColor="#B877D9",
                          target=dict(type="tags",tags=["atlas-demo"],matchAny=False))]))
-    if board in ("overview","glance"):
-        other = "overview" if board == "glance" else "glance"
-        d["links"] = [link for link in d["links"] if link["url"] != "/d/atlas-"+other]
-        d["links"].insert(0, dict(type="link",title=boards[other],url="/d/atlas-"+other,keepTime=False))
     if board == "glance":
         d["time"]["from"] = "now-5m"
-    if board == "overview":
-        # A single number per status tile and clear labels for online vs expected.
-        for p in panels:
-            if p["type"] == "stat" and len(p["targets"]) == 1:
-                p["options"]["textMode"] = "value"
     (root/"dashboards"/(board+".json")).write_text(json.dumps(d,indent=2,ensure_ascii=False)+"\n")
 
-
-boards["glance"] = "At a glance"
-start("overview")
-row("Is it alive?")
-panel("Workers up / expected",[("Online","pipeline:workers"),("Expected",expected)],"",
-      kind="stat",width=6,height=4,note="Fewer online than expected means missing replicas.")
-panels[-1]["options"]["textMode"]="value_and_name"
-panels[-1]["fieldConfig"]["defaults"]["color"]=dict(mode="fixed",fixedColor="blue")
-tile("Database reachable",db,"bool",(.99,.5),4,"False means the exporter cannot reach PostgreSQL.")
-tile("Active alerts",firing,"short",(1,2),4,"Any alert needs review below.")
-tile("Waiting batches",depth,"short",(10,20),5,"Over 20 for two minutes triggers an alert.")
-tile("Batches per minute","pipeline:batches_per_minute","short",None,5,"A flat zero is normal only when the queue is empty.")
-row("Is the data fresh?")
-tile("Last ingestion · age",age,"s",(3600,7200),6,"Over two hours is stale.")
-tile("Last aggregation · age",agg,"s",(3600,7200),6,"Over two hours is stale.")
-tile("Dead letters","pipeline:dead","short",(1,2),6,"Inspect any quarantined message.")
-tile("Failed attempts · 15 min","sum(increase(batches_failed_total[15m]))","short",(1,3),6,"Includes retries. Prometheus estimates increases.")
-row("Is it keeping up?")
-panel("Batches per minute · in vs out",[("Published",published),("Processed","pipeline:batches_per_minute")],"",note="A sustained gap signals accumulating work.")
-panel("Waiting batches",depth,"Waiting",limits=(10,20),note="Over 20 for two minutes is a backlog.")
-panel("Batches per minute · load sharing",worker_rate,"{{worker}}",stack=True,note="A missing color under load can indicate a disconnected worker.")
-panel("Slowest 5% · batch time","worker:batch_p95_seconds"+w,"{{worker}}","s",limits=(15,30),note="95% finish within this duration. Investigate above 30 seconds.")
-row("Is anything failing?")
-panel("Failed attempts · share","pipeline:error_ratio","Failure ratio","percentunit",limits=(.05,.1),note="Over 10% is high.")
-panels.append(dict(id=90,title="Which alerts are firing?",type="alertlist",gridPos=dict(x=12,y=y,w=12,h=7),
-    description="Open firing alerts for the recovery note. An empty list means no firing rules.",
-    options=dict(showOptions="current",maxItems=10,stateFilter=dict(firing=True,pending=False,noData=False,normal=False,error=True))))
-row("Can people reach the dashboard?")
-panel("Open WebSocket connections","active_websocket_connections","Connected","short",width=8,note="Zero with open browsers suggests a disconnect.")
-panel("Refreshes sent per second",rate("websocket_messages_pushed_total"),"Refreshes",width=8,note="Expect updates after successful rebuilds.")
-panel("HTTP requests per second","sum by(status)(rate(http_requests_total[1m]))","{{status}}",width=8,note="Check dashboard logs for 5xx responses.")
-panel("HTTP response time · p95","histogram_quantile(.95,sum by(le)(rate(http_request_duration_seconds_bucket[1m])))","p95","s",width=24,limits=(.5,2),note="High latency makes field results slow to open.",empty="No recent HTTP requests")
-save()
 
 start("workers")
 row("Who is working?")
@@ -223,6 +183,9 @@ for title,q,unit in [("CPU cores used","rate(container_cpu_usage_seconds_total",
     q+='''{container_label_com_docker_compose_service="worker"}'''+("[1m])" if unit=="short" else "")
     panel(title,'sum by(worker)(label_replace('+q+', "worker", "worker-$1", "container_label_com_docker_compose_container_number", "([0-9]+)"))',"{{worker}}",unit,
           note="Compare sustained growth with throughput and host capacity.",empty="Enable the resources profile")
+row("How is work shared?")
+panel("Batches per minute · load sharing",worker_rate,"{{worker}}",stack=True,note="A missing color under load can indicate a disconnected worker.")
+panel("Slowest 5% · batch time","worker:batch_p95_seconds"+w,"{{worker}}","s",limits=(15,30),note="95% finish within this duration. Investigate above 30 seconds.")
 save()
 
 start("queues")
@@ -251,7 +214,7 @@ tile("Workers online","pipeline:workers",width=6,limits=(100,1),note="Compare th
 expected_scale(panels[-1])
 tile("Batches waiting","max(pipeline:ready) or vector(0)",limits=(10,20),note="A growing queue means processing is behind.")
 tile("Last aggregation · age",agg,"s",(3600,7200),note="A long delay means dashboard claims may be stale.")
-tile("Failed sources",'count(source_health == 3) or vector(0)',limits=(.5,1),note="Look at the source status below to identify the failure.")
+tile("Failed sources",'sum(source_health == bool 3)',limits=(.5,1),note="Look at the source status below to identify the failure.")
 row("Which sources need attention?")
 panel("Current status","source_health"+s,"{{source}}",kind="stat",width=24,height=5,
       note="A source is delayed when overdue by more than one minute or waiting for a provider pause.")
@@ -299,6 +262,11 @@ panel("Stored records by source and tier","pipeline_records"+s,"{{source}} · {{
 panel("Model claims by field","pipeline_claims","{{domain}}","short","bargauge",note="Counts include withheld claims. Look for unexpected missing domains.")
 panel("Processing errors by stage","pipeline_processing_errors","{{stage}}",note="Increasing counts point to verification, parse or record validation problems.")
 panel("Claims in the latest rebuild",[("Retained","claims_written"),("Insufficient evidence","claims_insufficient_evidence")],"",width=24,note="High withholding means more evidence is needed.")
+row("Can people reach the dashboard?")
+panel("Open WebSocket connections","active_websocket_connections","Connected","short",width=8,note="Zero with open browsers suggests a disconnect.")
+panel("Refreshes sent per second",rate("websocket_messages_pushed_total"),"Refreshes",width=8,note="Expect updates after successful rebuilds.")
+panel("HTTP requests per second","sum by(status)(rate(http_requests_total[1m]))","{{status}}",width=8,note="Check dashboard logs for 5xx responses.")
+panel("HTTP response time · p95","histogram_quantile(.95,sum by(le)(rate(http_request_duration_seconds_bucket[1m])))","p95","s",width=24,limits=(.5,2),note="High latency makes field results slow to open.",empty="No recent HTTP requests")
 save()
 
 start("ai")
@@ -322,7 +290,7 @@ panel("Workers online vs expected",[("Online","pipeline:workers"),("Expected",ex
 row("Does the backlog drain after recovery?")
 panel("Database reachable · 1 means up",db,"Database",limits=(.99,.5),width=8,height=5,note="Zero during the simulated outage is expected.")
 panel("Batches waiting",depth,"Ready",limits=(10,20),width=8,height=5,note="Should fall after the database returns.")
-panel("Firing alerts",firing,"Active",limits=(1,2),width=8,height=5,note="Check Overview if alerts persist.")
+panel("Firing alerts",firing,"Active",limits=(1,2),width=8,height=5,note="Check At a glance if alerts persist.")
 row("Did replay change the stored data?")
 panel("Delivery and replay events per minute",[("Delivered",delivered),("Duplicates",rate("duplicate_deliveries_total")+"*60"),("Redelivered",rate("rabbitmq_global_messages_redelivered_total")+"*60")],"",width=8,height=5,note="Replays should increase duplicates without growing stored rows.")
 panel("Stored records","sum(pipeline_records)","Rows",width=8,height=5,note="Should remain constant on replay.")
@@ -377,10 +345,24 @@ for title,query,note in [
 for job in ("ingestion","aggregation"):
     # Reserve exact zero for a missing timestamp. A new success rounds to 0 min ago.
     glance_stat("Last "+job,
-        f"clamp_min((time() - max({job}_last_success_timestamp_seconds > 0)) / 60, 0.001)",
+        "clamp_min((time() - max(source_success_timestamp_seconds > 0 or ingestion_last_success_timestamp_seconds > 0)) / 60, 0.001)" if job=="ingestion" else
+        "clamp_min((time() - max(aggregation_last_success_timestamp_seconds > 0)) / 60, 0.001)",
         "Minutes since the last successful "+job+". Yellow after two hours and red at four hours. Gray means no success timestamp is available.",
         [(None,"green"),(120.001,"yellow"),(240,"red")],"suffix: min ago",
         {"0":dict(text="No run yet",color="gray")})
+row("Is the data fresh?")
+# Priority: failed or delayed, then waiting, then healthy. Ignore disabled sources.
+freshness = "(max(source_health) > 1) or (min(source_health >= 0) == 0) or max(source_health >= 0)"
+glance_stat("Scheduled sources", f"({freshness}) + 1",
+    "Checks each enabled source against its own schedule. Open Ingestion and sources for individual times.",
+    [(None,"gray"),(2,"green"),(3,"yellow"),(4,"red")],
+    mapping={str(i):dict(text=t,color=c) for i,(t,c) in enumerate([
+        ("Off or unavailable","gray"),("Waiting","gray"),("Fresh","green"),("Delayed","yellow"),("Failed","red")])})
+for title,query,note in [
+    ("Active alerts",firing,"Open the alert list below for details."),
+    ("Dead letters","max(pipeline:dead)","Batches waiting for investigation after retries ran out."),
+    ("Failed attempts · 15 min","round(sum(increase(batches_failed_total[15m])))","Includes retries, even if the batch later succeeded.")]:
+    glance_stat(title,query,note,[(None,"green"),(1,"red")],mapping=neutral)
 row("Is work keeping up?")
 panel("Batches waiting over time","max(pipeline:ready) or vector(0)","Waiting",
       note="The dashed line marks 20 waiting messages. More than 20 for two minutes triggers an alert.")
@@ -391,4 +373,9 @@ panel("Batches published vs processed per minute",
       [("Published",published+" or vector(0)"),("Processed","max(pipeline:batches_per_minute) or vector(0)")],"",
       note="A sustained gap with more published than processed means backlog is growing. Replays and dead letters also count as broker traffic. Check waiting batches for the actual depth.")
 panels[-1]["fieldConfig"]["defaults"]["custom"].update(axisLabel="Batches / min",fillOpacity=0)
+row("Is anything failing?")
+panel("Failed attempts · share","pipeline:error_ratio","Failure ratio","percentunit",limits=(.05,.1),note="Over 10% is high.")
+panels.append(dict(id=90,title="Which alerts are firing?",type="alertlist",gridPos=dict(x=12,y=y,w=12,h=7),
+    description="Open firing alerts for the recovery note. An empty list means no firing rules.",
+    options=dict(showOptions="current",maxItems=10,stateFilter=dict(firing=True,pending=False,noData=False,normal=False,error=True))))
 save()

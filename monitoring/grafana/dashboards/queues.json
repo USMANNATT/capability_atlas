@@ -15,8 +15,8 @@
   "links": [
     {
       "type": "link",
-      "title": "Overview",
-      "url": "/d/atlas-overview",
+      "title": "At a glance",
+      "url": "/d/atlas-glance",
       "keepTime": true
     },
     {

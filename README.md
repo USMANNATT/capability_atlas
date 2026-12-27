@@ -27,7 +27,7 @@ is the safe place to test failures. It uses its own volumes, ports and synthetic
 
 | Open locally | Purpose |
 |---|---|
-| [Grafana](http://localhost:3000) | Sign in as admin with GF_SECURITY_ADMIN_PASSWORD. Overview opens first. |
+| [Grafana](http://localhost:3000) | Sign in as admin with GF_SECURITY_ADMIN_PASSWORD. At a glance opens first. |
 | [Prometheus](http://localhost:9090) | Inspect targets and queries |
 | [Pushgateway](http://localhost:9091) | Inspect last job reports |
 | [RabbitMQ](http://localhost:15672) | Sign in as atlas with ATLAS_PASSWORD |
