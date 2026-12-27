@@ -17,6 +17,10 @@ def validate_demo(api, workers):
     end = int(time.time())
     failed = []
     count = 0
+    # Historical chart samples should not hide a current exporter timeout.
+    for expr in ('up{job="state"} == 1', 'pipeline_state_up == 1', 'demo_records_stored >= 0'):
+        if not api("query", query=expr)["result"]:
+            failed.append("Missing current demo reading: "+expr)
     online = api("query",query='up{job="workers"} == 1')["result"]
     if len(online) != workers:
         failed.append(f"Expected {workers} live workers, found {len(online)}")

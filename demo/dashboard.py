@@ -73,7 +73,7 @@ duration="sum(rate(batch_processing_seconds_sum[1m])) / (sum(rate(batch_processi
 util="clamp_max(avg(rate(batch_processing_seconds_sum[1m])), 1)"
 for i,(title,q,unit) in enumerate([
     ("Records / min",rows,"short"),("Batches / min",batches,"short"),("Mean time · 1 min",duration,"s"),
-    ("Worker utilization",util,"percentunit"),("Stored records","sum(pipeline_records)","short"),
+    ("Worker utilization",util,"percentunit"),("Stored records","max(demo_records_stored)","short"),
     ("Next batch","clamp_min(max(demo_next_timestamp_seconds) - time(),0) and (max(demo_running) == 1)","s")]):
     draw(title,q,i*4,4,unit,steps=[(.8,"yellow"),(.98,"red")] if i==3 else None)
 

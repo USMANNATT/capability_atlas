@@ -35,6 +35,27 @@ async def scrape(request):
     for item in states:
         health.labels(item["source"]).set(codes[source_health(item,time.time())])
     up = gauge("pipeline_state_up")
+    if os.getenv("ATLAS_PROJECT") == "atlas-demo":
+        # Synthetic records are append-only. Each committed batch already records
+        # its actual inserts, excluding duplicates, updates and invalid rows.
+        try:
+            async with await psycopg.AsyncConnection.connect(connect_timeout=2,
+                    options="-c default_transaction_read_only=on -c statement_timeout=800") as db:
+                await db.execute("SELECT 1")
+                up.set(1)
+                totals = await (await db.execute("""SELECT
+                    count(*) FILTER (WHERE status='done'),
+                    count(*) FILTER (WHERE status='failed'),
+                    (SELECT coalesce(sum(inserted),0) FROM batch_counts)
+                    FROM batches""")).fetchone()
+                batches = gauge("pipeline_batches", ["status"])
+                batches.labels("done").set(totals[0])
+                batches.labels("failed").set(totals[1])
+                gauge("demo_records_stored").set(totals[2])
+        except psycopg.Error as exc:
+            print("Demo state query failed:", type(exc).__name__, flush=True)
+        return web.Response(body=generate_latest(reg),headers={"Content-Type":CONTENT_TYPE_LATEST})
+
     try:
         async with await psycopg.AsyncConnection.connect(connect_timeout=2,
                 options="-c default_transaction_read_only=on -c statement_timeout=2000") as db:

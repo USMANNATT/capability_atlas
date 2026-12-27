@@ -1364,7 +1364,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(pipeline_records)",
+          "expr": "max(demo_records_stored)",
           "legendFormat": "Stored records",
           "datasource": {
             "type": "prometheus",
