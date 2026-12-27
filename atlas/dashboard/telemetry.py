@@ -18,7 +18,11 @@ async def scrape(request):
     reg = CollectorRegistry()
     def gauge(key, labels=()):
         return Gauge(key,key.replace("_"," "),labels,registry=reg)
-    gauge("expected_workers").set(int(os.getenv("EXPECTED_WORKERS","4")))
+    expected = int(os.getenv("EXPECTED_WORKERS","4"))
+    gauge("expected_workers").set(expected)
+    roster = gauge("worker_expected", ["worker"])
+    for number in range(1, expected + 1):
+        roster.labels(f"worker-{number}").set(1)
     states = list(source_states())
     for key in ("success","changed","checked","due","interval","duration","runs_ok","runs_failed","unchanged"):
         suffix = "_seconds" if key in ("duration","interval") else (

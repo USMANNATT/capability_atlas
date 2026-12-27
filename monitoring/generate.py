@@ -142,7 +142,7 @@ def tile(title,q,unit="short",limits=None,width=6,note=""):
 
 def save():
     variables=[]
-    for var,metric in [("worker","worker_info"),("source","pipeline_records|fetch_success")]:
+    for var,metric in [("worker","worker_info|worker_expected"),("source","pipeline_records|fetch_success")]:
         if any("$"+var in t["expr"] for p in panels for t in p.get("targets",[])):
             variables.append(dict(name=var,label=var.title(),type="query",datasource=ds,
                 query='label_values({__name__=~"'+metric+'"}, '+var+')',includeAll=True,allValue=".*",
@@ -165,12 +165,10 @@ def save():
 
 start("workers")
 row("Are workers ready?")
-# Keep recently missing replicas visible between DNS discovery changes.
-busy = "worker_busy"+w
-worker_status = (f"max by(worker) ({busy}) or "
-                 f"(max by(worker) (present_over_time({busy}[15m])) * 0 - 1)")
+# The roster survives worker stops and is independent of time range and filters.
+worker_status = "max by(worker) (worker_busy) or (max by(worker) (worker_expected) * -1)"
 panel("Current status",worker_status,"{{worker}}",kind="stat",width=24,height=5,
-      note="Ready means online and idle. Busy means handling a delivery. Offline means seen in the last 15 minutes but no longer reporting, including after scaling down.",
+      note="Ready means online and idle. Busy means handling a delivery. Offline means a configured worker is not reporting. This strip always shows all configured workers.",
       empty="No worker readings")
 status = panels[-1]
 status["options"].update(colorMode="value",textMode="value_and_name",justifyMode="center")
@@ -180,7 +178,7 @@ status["fieldConfig"]["defaults"].update(color=dict(mode="fixed",fixedColor="gra
         "1":dict(text="Busy",color="blue")})])
 for title,metric in [("Batches processed","batches_processed_total"),("Records written","rows_written_total")]:
     panel(title,"max by(worker) ("+metric+w+")","{{worker}}","short","bargauge",12,
-          note="Total since each worker started. Counts reset when that worker restarts.")
+          empty="No live worker readings",note="Total since each worker started. Counts reset when that worker restarts.")
     panels[-1]["fieldConfig"]["defaults"]["decimals"]=0
 save()
 

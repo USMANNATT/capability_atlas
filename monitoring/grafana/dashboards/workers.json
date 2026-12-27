@@ -60,7 +60,7 @@
           "type": "prometheus",
           "uid": "prom"
         },
-        "query": "label_values({__name__=~\"worker_info\"}, worker)",
+        "query": "label_values({__name__=~\"worker_info|worker_expected\"}, worker)",
         "includeAll": true,
         "allValue": ".*",
         "multi": true,
@@ -90,7 +90,7 @@
       "id": 2,
       "title": "Current status",
       "type": "stat",
-      "description": "Ready means online and idle. Busy means handling a delivery. Offline means seen in the last 15 minutes but no longer reporting, including after scaling down.",
+      "description": "Ready means online and idle. Busy means handling a delivery. Offline means a configured worker is not reporting. This strip always shows all configured workers.",
       "gridPos": {
         "x": 0,
         "y": 1,
@@ -100,7 +100,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by(worker) (worker_busy{worker=~\"$worker\"}) or (max by(worker) (present_over_time(worker_busy{worker=~\"$worker\"}[15m])) * 0 - 1)",
+          "expr": "max by(worker) (worker_busy) or (max by(worker) (worker_expected) * -1)",
           "legendFormat": "{{worker}}",
           "datasource": {
             "type": "prometheus",
@@ -233,7 +233,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Waiting for activity",
+          "noValue": "No live worker readings",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -306,7 +306,7 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Waiting for activity",
+          "noValue": "No live worker readings",
           "thresholds": {
             "mode": "absolute",
             "steps": [

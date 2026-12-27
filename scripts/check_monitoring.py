@@ -29,6 +29,8 @@ def main():
     failures = []
     targets = api("targets",state="active")["activeTargets"]
     required = set("workers api enricher rabbitmq queues postgres_exporter pushgateway state grafana prometheus".split())
+    if args.workers == 0:
+        required.discard("workers")
     if args.resources:
         required.add("cadvisor")
     for target in targets:
@@ -44,6 +46,11 @@ def main():
     if (len(workers) != args.workers or len(online) != args.workers or
             any(not re.fullmatch(r"worker-[1-9][0-9]*", name) for name in online)):
         failures.append("Wrong worker labels or count")
+    baseline = api("query",query="max(expected_workers)")["result"]
+    if not baseline:
+        failures.append("Worker baseline unavailable")
+    expected_count = int(float(baseline[0]["value"][1])) if baseline else 0
+    roster = {f"worker-{n+1}" for n in range(expected_count)}
     rules = [r for g in api("rules")["groups"] for r in g["rules"]]
     if len(rules)<9 or any(r["health"]!="ok" for r in rules):
         failures.append("Missing or unhealthy recording rules")
@@ -83,6 +90,13 @@ def main():
                         rows = api("query_range",query=expr,start=end-(300 if glance else 900),end=end,step=5)["result"]
                     if path.stem == "workers":
                         names = {r["metric"].get("worker") for r in rows}
+                        if panel["type"] == "stat":
+                            offline = {r["metric"]["worker"] for r in rows if r["value"][1] == "-1"}
+                            if names != roster | online or offline != roster - online:
+                                failures.append("Incorrect worker status roster")
+                        elif not online and not rows:
+                            print("No online worker counters:",name)
+                            continue
                         if not online <= names:
                             failures.append("Missing worker readings: "+name)
                     if glance:
