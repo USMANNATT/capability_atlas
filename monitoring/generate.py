@@ -50,6 +50,7 @@ worker_rate = 'worker:batches_per_minute'+w
 db = 'min(pg_up)'
 idle = 'Waiting for activity'
 guide = {
+    "glance":"",
     "overview":"Check workers, broker and database before scaling.",
     "workers":"Look for uneven load or repeated retries. Inspect worker logs.",
     "queues":"A sustained rise means workers are falling behind. Check consumers and database health.",
@@ -147,11 +148,17 @@ def save():
                 multi=True,refresh=1,current={"text":"All","value":"$__all"}))
     d=dict(uid="atlas-"+board,title=boards[board],tags=["Capability Atlas"],schemaVersion=39,
         timezone="browser",editable=False,refresh="5s",time={"from":"now-15m","to":"now"},
-        links=[dict(type="link",title=v,url="/d/atlas-"+k,keepTime=True) for k,v in boards.items() if k!=board],
+        links=[dict(type="link",title=v,url="/d/atlas-"+k,keepTime=True) for k,v in boards.items() if k!=board and k!="glance"],
         templating=dict(list=variables),panels=panels,
         annotations=dict(list=[dict(name="Demo",type="tags",tags=["atlas-demo"],enable=True,
                          datasource=dict(type="grafana",uid="-- Grafana --"),iconColor="#B877D9",
                          target=dict(type="tags",tags=["atlas-demo"],matchAny=False))]))
+    if board in ("overview","glance"):
+        other = "overview" if board == "glance" else "glance"
+        d["links"] = [link for link in d["links"] if link["url"] != "/d/atlas-"+other]
+        d["links"].insert(0, dict(type="link",title=boards[other],url="/d/atlas-"+other,keepTime=False))
+    if board == "glance":
+        d["time"]["from"] = "now-5m"
     if board == "overview":
         # A single number per status tile and clear labels for online vs expected.
         for p in panels:
@@ -160,6 +167,7 @@ def save():
     (root/"dashboards"/(board+".json")).write_text(json.dumps(d,indent=2,ensure_ascii=False)+"\n")
 
 
+boards["glance"] = "At a glance"
 start("overview")
 row("Is it alive?")
 panel("Workers up / expected",[("Online","pipeline:workers"),("Expected",expected)],"",
@@ -280,4 +288,73 @@ row("Did replay change the stored data?")
 panel("Delivery and replay events per minute",[("Delivered",delivered),("Duplicates",rate("duplicate_deliveries_total")+"*60"),("Redelivered",rate("rabbitmq_global_messages_redelivered_total")+"*60")],"",width=8,height=5,note="Replays should increase duplicates without growing stored rows.")
 panel("Stored records","sum(pipeline_records)","Rows",width=8,height=5,note="Should remain constant on replay.")
 panel("Messages quarantined","pipeline:dead","Dead letters",width=8,limits=(1,2),height=5,note="One poison message should add one.")
+save()
+
+# Each visible stat uses a range query so Grafana can draw its history.
+def glance_stat(title, query, note, steps, unit="none", mapping=None):
+    panel(title, f"({query}) or vector(0)", title, unit, "stat", 6,
+          note=note, empty="Unavailable", height=5)
+    item = panels[-1]
+    item["targets"][0].update(instant=False, range=True)
+    item["options"] = dict(
+        graphMode="area", colorMode="value", justifyMode="center", textMode="value",
+        orientation="horizontal", wideLayout=False, text=dict(valueSize=44),
+        reduceOptions=dict(calcs=["last"], values=False, fields=""))
+    defaults = item["fieldConfig"]["defaults"]
+    defaults.update(decimals=0, color=dict(mode="thresholds"),
+        thresholds=dict(mode="absolute", steps=[dict(value=n,color=c) for n,c in steps]),
+        mappings=[dict(type="special",options=dict(match="null+nan",
+            result=dict(text="Unavailable",color="gray")))])
+    if mapping:
+        defaults["mappings"].append(dict(type="value",options=mapping))
+    return item
+
+
+start("glance")
+row("Is it alive?")
+health = ' * '.join(f'({q} > bool 0)' for q in (
+    'max(up{job="rabbitmq"})', 'max(pg_up)', 'sum(up{job="workers"})', 'max(up{job="api"})'))
+glance_stat("Pipeline is up", health,
+    "UP requires RabbitMQ, PostgreSQL, a reachable dashboard metrics endpoint and at least one worker. DOWN means a check failed or is missing.",
+    [(None,"red"),(1,"green")],mapping={"0":dict(text="DOWN",color="red"),"1":dict(text="UP",color="green")})
+online = glance_stat("Workers online", 'sum(up{job="workers"})',
+    "Workers answering the latest checks. Yellow means fewer than expected. Red means none are reachable.",
+    [(None,"red"),(1,"yellow"),(100,"green")])
+# Read the configured replica count into the scale maximum without drawing a second stat.
+online["targets"].append(dict(online["targets"][0],refId="B",expr="max(expected_workers) or vector(0)",
+                              instant=True,range=False,legendFormat="Expected"))
+online["transformations"]=[dict(id="configFromData",options=dict(configRefId="B",
+    mappings=[dict(fieldName="Expected",handlerKey="max",reducerId="lastNotNull")]))]
+online["fieldConfig"]["defaults"]["thresholds"]["mode"]="percentage"
+neutral = {"0":dict(text="0",color="gray")}
+glance_stat("Batches waiting","max(pipeline:ready)",
+    "Messages ready for a worker. Over 20 for two minutes triggers a backlog alert. A gray zero can also mean missing queue data.",
+    [(None,"green"),(10,"yellow"),(21,"red")],mapping=neutral)
+glance_stat("Failed batches (last 15 min)", "round(sum(increase(batches_dead_lettered_total[15m])))",
+    "Estimated messages sent to the dead-letter queue after processing failed. Any positive count needs investigation. Retries are excluded.",
+    [(None,"green"),(1,"red")],mapping=neutral)
+row("What has it done?")
+for title,query,note in [
+        ("Records stored","sum(pipeline_records)",
+         "Current records in PostgreSQL. An unexpected drop or zero can indicate a database or reporting problem."),
+        ("Claims on the dashboard","clamp_min(max(claims_written) - max(claims_insufficient_evidence), 0)",
+         "Claims meeting the evidence requirement at the latest rebuild. Zero can mean insufficient evidence or a missing report.")]:
+    glance_stat(title,query,note,[(None,"yellow"),(1,"green")],mapping=neutral)
+for job in ("ingestion","aggregation"):
+    # Reserve exact zero for a missing timestamp. A new success rounds to 0 min ago.
+    glance_stat("Last "+job,
+        f"clamp_min((time() - max({job}_last_success_timestamp_seconds > 0)) / 60, 0.001)",
+        "Minutes since the last successful "+job+". Yellow after two hours and red at four hours. Gray means no success timestamp is available.",
+        [(None,"green"),(120.001,"yellow"),(240,"red")],"suffix: min ago",
+        {"0":dict(text="No run yet",color="gray")})
+row("Is work keeping up?")
+panel("Batches waiting over time","max(pipeline:ready) or vector(0)","Waiting",
+      note="The dashed line marks 20 waiting messages. More than 20 for two minutes triggers an alert.")
+chart = panels[-1]["fieldConfig"]["defaults"]
+chart["custom"].update(fillOpacity=24,axisLabel="Batches",thresholdsStyle=dict(mode="dashed"))
+chart["thresholds"]["steps"].append(dict(value=20,color="red"))
+panel("Batches published vs processed per minute",
+      [("Published",published+" or vector(0)"),("Processed","max(pipeline:batches_per_minute) or vector(0)")],"",
+      note="A sustained gap with more published than processed means backlog is growing. Replays and dead letters also count as broker traffic. Check waiting batches for the actual depth.")
+panels[-1]["fieldConfig"]["defaults"]["custom"].update(axisLabel="Batches / min",fillOpacity=0)
 save()

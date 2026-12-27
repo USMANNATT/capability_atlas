@@ -15,6 +15,12 @@
   "links": [
     {
       "type": "link",
+      "title": "At a glance",
+      "url": "/d/atlas-glance",
+      "keepTime": false
+    },
+    {
+      "type": "link",
       "title": "Workers",
       "url": "/d/atlas-workers",
       "keepTime": true

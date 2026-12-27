@@ -4,6 +4,7 @@ import json
 import math
 from pathlib import Path
 import time
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
@@ -49,10 +50,15 @@ def main():
     end = int(time.time())
     count = 0
     files = sorted(BOARDS.glob("*.json"))
-    if len(files)!=7:
-        failures.append("Expected seven dashboards")
+    if len(files)!=8 or not (BOARDS/"glance.json").is_file():
+        failures.append("Expected eight dashboards including At a glance")
     for path in files:
         board = json.loads(path.read_text())
+        glance = path.stem == "glance"
+        if glance:
+            kinds = [item["type"] for item in board["panels"]]
+            if kinds.count("stat") != 8 or kinds.count("timeseries") != 2:
+                failures.append("At a glance must contain eight stats and two charts")
         for panel in board["panels"]:
             for target in panel.get("targets",[]):
                 count += 1
@@ -62,7 +68,13 @@ def main():
                     if target["instant"]:
                         rows = api("query",query=expr)["result"]
                     else:
-                        rows = api("query_range",query=expr,start=end-900,end=end,step=5)["result"]
+                        rows = api("query_range",query=expr,start=end-(300 if glance else 900),end=end,step=5)["result"]
+                    if glance:
+                        samples = [r["value"] if "value" in r else r["values"][-1] for r in rows]
+                        if (len(samples) != 1 or not math.isfinite(float(samples[0][1]))
+                                or (not target["instant"] and samples[0][0] != end)):
+                            failures.append("Expected one current numeric series: "+name)
+                        continue
                     if any(math.isfinite(float(v)) for r in rows for _,v in
                            (r["values"] if "values" in r else [r["value"]])):
                         continue
@@ -72,6 +84,8 @@ def main():
                         print("Expected idle or optional:",name)
                     else:
                         failures.append("Empty "+name)
+                except HTTPError as exc:
+                    failures.append(f"{name} HTTP {exc.code} {exc.read().decode(errors='replace')[:500]}")
                 except Exception as exc:
                     failures.append(name+" "+str(exc))
     print(count,"queries checked;",len(failures),"failures")

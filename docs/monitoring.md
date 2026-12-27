@@ -15,6 +15,43 @@ A missing report means the job has not reported to this gateway.
 | AI enrichment | Distinguish optional provider activity from verified output. Zero both routes indicates no request yet. The scheduler owns this helper. |
 | Viva board | Match purple annotation times to replica counts, duplicate deliveries, stored records and recovery. See [the lab guide](viva-guide.md). |
 
+## At a glance
+
+Open **At a glance** from Overview for the last five minutes with a five-second
+refresh. The reciprocal link returns to Overview. The big value is the latest
+sample. The area below it shows recent history. Only the failure count looks
+back 15 minutes at each sample.
+
+| Tile | PromQL | Existing metrics |
+|---|---|---|
+| Pipeline is up | `((max(up{job="rabbitmq"}) > bool 0) * (max(pg_up) > bool 0) * (sum(up{job="workers"}) > bool 0) * (max(up{job="api"}) > bool 0)) or vector(0)` | up (RabbitMQ, workers, API), pg_up |
+| Workers online | `(sum(up{job="workers"})) or vector(0)` <br> `max(expected_workers) or vector(0)` | up, expected_workers (sets the green threshold) |
+| Batches waiting | `(max(pipeline:ready)) or vector(0)` | pipeline:ready |
+| Failed batches (last 15 min) | `(round(sum(increase(batches_dead_lettered_total[15m])))) or vector(0)` | batches_dead_lettered_total |
+| Records stored | `(sum(pipeline_records)) or vector(0)` | pipeline_records |
+| Claims on the dashboard | `(clamp_min(max(claims_written) - max(claims_insufficient_evidence), 0)) or vector(0)` | claims_written, claims_insufficient_evidence |
+| Last ingestion | `(clamp_min((time() - max(ingestion_last_success_timestamp_seconds > 0)) / 60, 0.001)) or vector(0)` | ingestion_last_success_timestamp_seconds |
+| Last aggregation | `(clamp_min((time() - max(aggregation_last_success_timestamp_seconds > 0)) / 60, 0.001)) or vector(0)` | aggregation_last_success_timestamp_seconds |
+
+**Reading zeros.** A missing scrape must never suggest success. The pipeline
+requires each core check to answer. Worker count uses the expected replica
+count as the graph maximum, so three of four workers is yellow. Missing
+counts fall back to zero. Gray zero can indicate either no activity or
+unavailable data. The run tiles reserve zero for a missing success timestamp
+and show **No run yet** in gray. A fresh success uses a tiny positive floor
+that rounds to **0 min ago**. Yellow starts just after two hours, red at four.
+
+**Counting failures.** There is no exact time series for distinct failed
+batch IDs. The estimate uses terminal dead-letter events, excluding ordinary
+retries. Invalid messages and repeated quarantine can also contribute.
+The claims count uses the most recent aggregation report. A failed job can
+report zero even if the previous dashboard snapshot is still visible.
+
+The dashed line is the 20-message waiting limit. The second chart compares
+broker publications per minute with successful processing. A widening gap
+suggests growing backlog. Replays and dead-letter publications affect the
+broker counter, so read actual depth from the first chart.
+
 ## Configuration
 
 Compose binds published ports to loopback. Keep port forwards private. Set
@@ -120,7 +157,7 @@ Grafana for alert changes. Restart Prometheus after editing rules. Validate
 with `docker compose exec prometheus promtool check config /tmp/prometheus.yml`,
 `docker compose exec prometheus promtool check rules /tmp/recording.yml`,
 `sh scripts/test_postgres.sh` and the checker. The checker uses all selector
-values and a 15-minute range for historical queries. Grafana's native alert
+values and each dashboard’s default time range for historical queries. Grafana's native alert
 list has no PromQL target.
 
 Reference configuration: [Prometheus discovery](https://prometheus.io/docs/prometheus/latest/configuration/configuration/),
