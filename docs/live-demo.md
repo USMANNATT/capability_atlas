@@ -86,10 +86,10 @@ atlas_demo_compose start worker
 
 # Scale under load. Compare the processing count and throughput, not just CPU.
 atlas_demo_compose up -d --scale worker=1 worker
-demo/control burst 60
-atlas_demo_compose up -d --scale worker=5 worker
+demo/control burst 100
+atlas_demo_compose up -d --scale worker=4 worker
 # Return to the default.
-atlas_demo_compose up -d --scale worker=2 worker
+atlas_demo_compose up -d --scale worker=1 worker
 
 # Issue individual commands once the previous request has been picked up.
 demo/control invalid    # about 25% malformed rows in one batch
@@ -121,7 +121,7 @@ Pass overrides as shell environment variables before `docker compose` and rerun
 |---|---:|---|
 | DEMO_INTERVAL | 10 | Seconds after a completed cycle, 1–3600 |
 | DEMO_SEED | 42 | Repeats sizes and sampled values for the same sequence; IDs and timestamps stay unique |
-| DEMO_WORKERS | 2 | Configured replicas and worker roster; use 1–32. CLI scaling overrides replicas for that invocation |
+| DEMO_WORKERS | 1 | Configured replicas and worker roster; use 1–32. CLI scaling overrides replicas for that invocation |
 | DEMO_MAX_ROWS | 80 | Normal batch upper size, 4–500. Lower bound is half or four, whichever is larger |
 | DEMO_BURST | 1 | Batches per cycle, 1–100. Manual burst uses 250–500 rows per batch |
 | DEMO_INVALID_PERCENT | 0 | Per-row probability of an invalid input, 0–100 |
@@ -146,7 +146,7 @@ Grafana polls every five seconds and defaults to the last five minutes.
 
 ```sh
 docker compose -p atlas-demo -f compose.demo.yml exec -T generator python - < demo/test_demo.py
-python3 scripts/check_monitoring.py --demo --workers 2
+python3 scripts/check_monitoring.py --demo --workers 1
 # Regenerate the committed board after editing its Python source:
 python3 demo/dashboard.py
 

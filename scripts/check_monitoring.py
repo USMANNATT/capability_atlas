@@ -63,7 +63,7 @@ def main():
     args = parser.parse_args()
     args.url = args.url or ("http://localhost:39090" if args.demo else "http://localhost:9090")
     if args.workers is None:
-        args.workers = 2 if args.demo else 4
+        args.workers = 1 if args.demo else 4
 
     def api(path,**params):
         with urlopen(args.url+"/api/v1/"+path+"?"+urlencode(params),timeout=10) as response:

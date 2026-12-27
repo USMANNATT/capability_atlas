@@ -11,7 +11,7 @@ x-env: &env
   PGPASSWORD: local-demo-only
   ATLAS_AI: "false"
   PUSHGATEWAY_URL: http://pushgateway:9091
-  EXPECTED_WORKERS: ${DEMO_WORKERS:-2}
+  EXPECTED_WORKERS: ${DEMO_WORKERS:-1}
 x-amqp: &amqp
   <<: *env
   AMQP_URL: amqp://synthetic:local-demo-only@rabbitmq:5672/demo
@@ -76,7 +76,7 @@ services:
   worker:
     <<: *app
     command: [worker]
-    deploy: {replicas: "${DEMO_WORKERS:-2}"}
+    deploy: {replicas: "${DEMO_WORKERS:-1}"}
     environment: *amqp
     stop_grace_period: 40s
     volumes: [raw:/app/data/staging:ro]

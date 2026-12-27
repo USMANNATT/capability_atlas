@@ -69,9 +69,9 @@ demo_stack() { docker compose -p atlas-demo -f compose.demo.yml "$@"; }
    `demo/control burst 10`. Wait for OFFLINE and the Ready count to rise.
    Run `demo_stack start worker`. Ready should fall as workers acknowledge batches.
 3. **Horizontal scaling.** Run `demo_stack up -d --scale worker=1 worker`,
-   then `demo/control burst 60`. While work is waiting, run
-   `demo_stack up -d --scale worker=5 worker`. Compare Active workers, Processing
-   and Records / min. Restore with `demo_stack up -d --scale worker=2 worker`.
+   then `demo/control burst 100`. While work is waiting, run
+   `demo_stack up -d --scale worker=4 worker`. Compare Active workers, Processing
+   and Records / min. Restore with `demo_stack up -d --scale worker=1 worker`.
 4. **Validation, duplicate and dead letter.** Run `demo/control invalid` and check
    skipped records with `demo_stack logs --tail 10 worker`. Run `demo/control duplicate`
    and look for a duplicate event with zero writes. Then run `demo/control poison`.
