@@ -1507,13 +1507,13 @@
       "id": 21
     },
     {
-      "title": "Ready · waiting for delivery",
+      "title": "Ready · waiting for a worker",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
         "uid": "demo-prom"
       },
-      "description": "Main queue messages waiting for a worker, including requeued deliveries. A persistent increase means workers are falling behind.",
+      "description": "Messages waiting in the main queue. This includes any returned by disconnected workers.",
       "gridPos": {
         "x": 0,
         "y": 19,
@@ -1521,7 +1521,7 @@
         "h": 5
       },
       "options": {
-        "graphMode": "area",
+        "graphMode": "none",
         "colorMode": "value",
         "textMode": "value",
         "justifyMode": "center",
@@ -1537,14 +1537,14 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rabbitmq_queue_messages_ready{job=\"queues\",queue=\"synthetic.batches\"})",
-          "legendFormat": "Ready · waiting for delivery",
+          "expr": "rabbitmq_queue_messages_ready{job=\"queues\",vhost=\"demo\",queue=\"synthetic.batches\"}",
+          "legendFormat": "Ready · waiting for a worker",
           "datasource": {
             "type": "prometheus",
             "uid": "demo-prom"
           },
-          "instant": false,
-          "range": true,
+          "instant": true,
+          "range": false,
           "format": "time_series"
         }
       ],
@@ -1552,7 +1552,7 @@
         "defaults": {
           "unit": "none",
           "min": 0,
-          "noValue": "No reading",
+          "noValue": "No broker reading",
           "color": {
             "mode": "thresholds"
           },
@@ -1588,7 +1588,8 @@
                 }
               }
             }
-          ]
+          ],
+          "decimals": 0
         },
         "overrides": []
       },
@@ -1601,7 +1602,7 @@
         "type": "prometheus",
         "uid": "demo-prom"
       },
-      "description": "Delivered but not acknowledged. Each worker holds at most one batch. After a crash RabbitMQ requeues unfinished work.",
+      "description": "Delivered but not acknowledged. A worker holds one message until processing finishes.",
       "gridPos": {
         "x": 8,
         "y": 19,
@@ -1609,7 +1610,7 @@
         "h": 5
       },
       "options": {
-        "graphMode": "area",
+        "graphMode": "none",
         "colorMode": "value",
         "textMode": "value",
         "justifyMode": "center",
@@ -1625,14 +1626,14 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rabbitmq_queue_messages_unacked{job=\"queues\",queue=\"synthetic.batches\"})",
+          "expr": "rabbitmq_queue_messages_unacked{job=\"queues\",vhost=\"demo\",queue=\"synthetic.batches\"}",
           "legendFormat": "Unacked · with workers",
           "datasource": {
             "type": "prometheus",
             "uid": "demo-prom"
           },
-          "instant": false,
-          "range": true,
+          "instant": true,
+          "range": false,
           "format": "time_series"
         }
       ],
@@ -1640,7 +1641,7 @@
         "defaults": {
           "unit": "none",
           "min": 0,
-          "noValue": "No reading",
+          "noValue": "No broker reading",
           "color": {
             "mode": "thresholds"
           },
@@ -1668,20 +1669,21 @@
                 }
               }
             }
-          ]
+          ],
+          "decimals": 0
         },
         "overrides": []
       },
       "id": 23
     },
     {
-      "title": "Redelivered / sec",
+      "title": "Delivered again · total",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
         "uid": "demo-prom"
       },
-      "description": "Repeat deliveries per second over the last 30 seconds. A spike can follow a worker crash or retry. RabbitMQ may use a shorter averaging window.",
+      "description": "Each repeat delivery adds one, including retries. Compare before and after a crash. This counter can reset when the broker restarts or the queue is recreated.",
       "gridPos": {
         "x": 16,
         "y": 19,
@@ -1689,7 +1691,7 @@
         "h": 5
       },
       "options": {
-        "graphMode": "area",
+        "graphMode": "none",
         "colorMode": "value",
         "textMode": "value",
         "justifyMode": "center",
@@ -1705,14 +1707,14 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(rabbitmq_queue_messages_redelivered_total{job=\"queues\",queue=\"synthetic.batches\"}[30s]))",
-          "legendFormat": "Redelivered / sec",
+          "expr": "rabbitmq_queue_messages_redelivered_total{job=\"queues\",vhost=\"demo\",queue=\"synthetic.batches\"}",
+          "legendFormat": "Delivered again · total",
           "datasource": {
             "type": "prometheus",
             "uid": "demo-prom"
           },
-          "instant": false,
-          "range": true,
+          "instant": true,
+          "range": false,
           "format": "time_series"
         }
       ],
@@ -1720,9 +1722,10 @@
         "defaults": {
           "unit": "none",
           "min": 0,
-          "noValue": "No reading",
+          "noValue": "No broker reading",
           "color": {
-            "mode": "thresholds"
+            "mode": "fixed",
+            "fixedColor": "blue"
           },
           "thresholds": {
             "mode": "absolute",
@@ -1734,10 +1737,6 @@
               {
                 "value": 0,
                 "color": "green"
-              },
-              {
-                "value": 0.0001,
-                "color": "yellow"
               }
             ]
           },
@@ -1753,7 +1752,7 @@
               }
             }
           ],
-          "decimals": 2
+          "decimals": 0
         },
         "overrides": []
       },
