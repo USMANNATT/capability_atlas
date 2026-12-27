@@ -63,8 +63,11 @@ def main():
         glance = path.stem == "glance"
         if glance:
             kinds = [item["type"] for item in board["panels"]]
-            if kinds.count("stat") != 12 or kinds.count("timeseries") != 3:
-                failures.append("At a glance must contain twelve stats and three charts")
+            if kinds.count("stat") != 12 or kinds.count("timeseries") != 2:
+                failures.append("At a glance must contain twelve stats and two charts")
+        if path.stem == "workers":
+            if [p["type"] for p in board["panels"] if p["type"] != "row"] != ["stat","bargauge","bargauge"]:
+                failures.append("Workers needs one status strip and two comparisons")
         for panel in board["panels"]:
             for target in panel.get("targets",[]):
                 count += 1
@@ -75,6 +78,10 @@ def main():
                         rows = api("query",query=expr)["result"]
                     else:
                         rows = api("query_range",query=expr,start=end-(300 if glance else 900),end=end,step=5)["result"]
+                    if path.stem == "workers":
+                        names = {r["metric"].get("worker") for r in rows}
+                        if not {f"worker-{i+1}" for i in range(args.workers)} <= names:
+                            failures.append("Missing worker readings: "+name)
                     if glance:
                         samples = [r["value"] if "value" in r else r["values"][-1] for r in rows]
                         if (len(samples) != 1 or not math.isfinite(float(samples[0][1]))

@@ -25,7 +25,7 @@ All commands below start with `scripts/demo/run`.
 | db-down then burst 32 | Database and queue | Keep PostgreSQL down for about 150 seconds. Four deliveries stay outstanding, waiting depth exceeds 20 and both database and backlog alerts should fire. |
 | kill then restart | Worker starts and redeliveries | During that outage kill worker 1 with a delivery in flight. Wait 20 seconds before restarting. RabbitMQ releases its work. A short gap can be invisible at scrape resolution. |
 | db-up | Viva and alert list | Wait up to a minute for connection backoff. Database returns to one, waiting depth reaches zero and alerts clear. |
-| replay | Viva deliveries vs stored records | Once drained, record the count, replay the last good ID and verify the count stays fixed while duplicate deliveries rise. |
+| replay | At a glance and Prometheus | Once drained, record the count, replay the last good ID and verify the count stays fixed while `sum(duplicate_deliveries_total)` rises. |
 | poison | Workers and Queues | A deliberately damaged synthetic payload fails verification three times, with two retries and one dead letter. Growth clears after two minutes even though the message remains. |
 | ai-down then ai-up | AI enrichment | Wait for the red breaker and 503 spike before recovery. The stub fails both routes until restored. New batches trigger rebuilds. No Gemini traffic leaves the lab. |
 

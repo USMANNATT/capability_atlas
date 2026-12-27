@@ -7,13 +7,13 @@ A missing report means the job has not reported to this gateway.
 
 | Board | How to read it |
 |---|---|
-| At a glance | Compare rates over a full minute. Published includes replays and dead-letter publications. Ready depth is the direct backlog measurement. Inspect firing alerts here and browser delivery under Data and database. |
-| Workers | Choose a replica. Busy is sampled, so short work can fall between scrapes. Check writes, skips, restarts and the distribution of durations. |
+| At a glance | Compare rates over a full minute. Published includes replays and dead-letter publications. Ready depth is the direct backlog measurement. Open Grafana Alerting for individual firing rules. |
+| Workers | Ready means idle and online; Busy means handling a delivery. Missing means no current reading from a replica seen within 15 minutes, including scale-down. Both bars count work since each replica started. |
 | Queues | Ready messages wait for workers. Unacknowledged ones have been delivered. Redelivery after interruption is normal. |
 | Ingestion and sources | Compare the most recently reported source results with time since each success. A job can fail after a successful fetch. |
-| Data and database | Distinguish exporter health from PostgreSQL availability. Check connections, volumes and failure stages. |
-| AI enrichment | Requests today and budget usage come from PostgreSQL and the configured cap. Cache hits and 503 errors count events since scheduler startup. Zero on both routes means no request yet. A zero count is not a provider health check. |
-| Viva board | Match purple annotation times to replica counts, duplicate deliveries, stored records and recovery. See [the lab guide](viva-guide.md). |
+| Data and database | Distinguish exporter health from PostgreSQL availability. Check connections, database size, batch status and stored records. |
+| AI enrichment | Requests today and budget usage come from PostgreSQL and the configured cap. Cache hits and 503 errors count events since scheduler startup. A zero count is not a provider health check. |
+| Viva board | Match purple annotation times to replica counts, throughput and recovery. See [the lab guide](viva-guide.md). |
 
 ## At a glance
 
@@ -76,8 +76,7 @@ identity is visible and fails validation. Prometheus discovers all replicas
 with Docker DNS. No Docker socket is needed in the default stack.
 Optional `docker compose --profile resources up -d cadvisor` mounts sensitive
 host paths including Docker's socket read-only. Use only on a trusted native
-Linux host. Desktop and WSL can omit container labels. Without it, two worker
-resource charts are intentionally empty. Database state uses the existing
+Linux host. Desktop and WSL can omit container labels. Resource metrics are available in Prometheus rather than the compact Workers view. Database state uses the existing
 connection settings with a read-only session. The PostgreSQL exporter uses
 the existing database account. Restrict access to this private network.
 

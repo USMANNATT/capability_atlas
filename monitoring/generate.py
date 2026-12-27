@@ -45,12 +45,11 @@ firing = 'sum(grafana_alerting_alerts{state="alerting"})'
 expected = 'max(expected_workers)'
 depth = 'pipeline:ready'
 agg = 'time() - max(aggregation_last_success_timestamp_seconds > 0)'
-worker_rate = 'worker:batches_per_minute'+w
 db = 'min(pg_up)'
 idle = 'Waiting for activity'
 guide = {
     "glance":"",
-    "workers":"Look for uneven load or repeated retries. Inspect worker logs.",
+    "workers":"",
     "queues":"A sustained rise means workers are falling behind. Check consumers and database health.",
     "ingestion":"Check ingestion-scheduler logs, upstream availability and the collector log.",
     "data":"Investigate database availability, slow writes or validation errors.",
@@ -165,27 +164,24 @@ def save():
 
 
 start("workers")
-row("Who is working?")
-panel("Worker activity","worker_busy"+w,"{{worker}}","short","state-timeline",24,note="Blue is idle, green busy. Long busy periods suggest a slow batch.")
-panel("Records written per second","rate(rows_written_total"+w+"[1m])","{{worker}}","rps",note="Look for zero writes during sustained deliveries.")
-panel("Skipped rows per minute","sum by(reason)(rate(records_skipped_total"+w+"[1m]))*60","{{reason}}",note="Investigate invalid rows. Duplicates and older rows are filtered intentionally.")
-row("What needs attention?")
-for title,key in [("Checksum failures","checksum_failures"),("Duplicate deliveries","duplicate_deliveries"),("Retry attempts","batches_retried"),("Database errors","db_errors")]:
-    panel(title+" · 15 min","sum by(worker)(increase("+key+"_total"+w+"[15m]))","{{worker}}",width=6,
-          limits=None if key=="duplicate_deliveries" else (1,3),note="An increase indicates replay or failed work. Check whether rows also grew.")
-panel("Sent to dead letters · 15 min","sum by(worker)(increase(batches_dead_lettered_total"+w+"[15m]))","{{worker}}",limits=(1,2),note="Investigate quarantined batches. Prometheus estimates increases.")
-panel("Time since last worker success","time() - (worker_last_success_timestamp_seconds"+w+" > 0)","{{worker}}","s",note="Long gaps are normal without work. Check consumers if the queue grows.",empty="No completed deliveries yet")
-panel("Worker starts observed · 15 min","changes((max by(worker)(worker_started_timestamp_seconds"+w+"))[15m:5s])","{{worker}}",width=24,limits=(1,3),note="A change means the worker process restarted. First starts are excluded.")
-panel("Time since worker start","time()-worker_started_timestamp_seconds"+w,"{{worker}}","s",note="A drop indicates a restart.")
-panel("Batch duration distribution","sum by(le)(increase(batch_processing_seconds_bucket"+w+"[1m]))","{{le}}","s","heatmap",note="Darker cells at the top indicate slow batches.")
-row("Are containers constrained? · optional resources profile")
-for title,q,unit in [("CPU cores used","rate(container_cpu_usage_seconds_total","short"),("Working memory","container_memory_working_set_bytes","bytes")]:
-    q+='''{container_label_com_docker_compose_service="worker"}'''+("[1m])" if unit=="short" else "")
-    panel(title,'sum by(worker)(label_replace('+q+', "worker", "worker-$1", "container_label_com_docker_compose_container_number", "([0-9]+)"))',"{{worker}}",unit,
-          note="Compare sustained growth with throughput and host capacity.",empty="Enable the resources profile")
-row("How is work shared?")
-panel("Batches per minute · load sharing",worker_rate,"{{worker}}",stack=True,note="A missing color under load can indicate a disconnected worker.")
-panel("Slowest 5% · batch time","worker:batch_p95_seconds"+w,"{{worker}}","s",limits=(15,30),note="95% finish within this duration. Investigate above 30 seconds.")
+row("Are workers ready?")
+# Keep recently missing replicas visible between DNS discovery changes.
+busy = "worker_busy"+w
+worker_status = (f"max by(worker) ({busy}) or "
+                 f"(max by(worker) (present_over_time({busy}[15m])) * 0 - 1)")
+panel("Current status",worker_status,"{{worker}}",kind="stat",width=24,height=5,
+      note="Ready means online and idle. Busy means handling a delivery. Missing means seen in the last 15 minutes but no longer reporting, including after scaling down.",
+      empty="No worker readings")
+status = panels[-1]
+status["options"].update(colorMode="value",textMode="value_and_name",justifyMode="center")
+status["fieldConfig"]["defaults"].update(color=dict(mode="fixed",fixedColor="gray"),
+    mappings=[dict(type="value",options={
+        "-1":dict(text="Missing",color="red"),"0":dict(text="Ready",color="green"),
+        "1":dict(text="Busy",color="blue")})])
+for title,metric in [("Batches processed","batches_processed_total"),("Records written","rows_written_total")]:
+    panel(title,"max by(worker) ("+metric+w+")","{{worker}}","short","bargauge",12,
+          note="Total since each worker started. Counts reset when that worker restarts.")
+    panels[-1]["fieldConfig"]["defaults"]["decimals"]=0
 save()
 
 start("queues")
@@ -196,7 +192,6 @@ panel("Broker messages per minute",[("Published",published),("Delivered",deliver
 panel("Connected consumers","sum(rabbitmq_queue_consumers"+qfilter+")","Consumers",width=8,note="Should match the worker replica count.")
 panel("Dead-letter queue","pipeline:dead","Messages",width=8,limits=(1,2),note="Check failed batches if this grows.")
 panel("Redeliveries per minute",rate("rabbitmq_global_messages_redelivered_total")+" * 60","Redelivered",width=8,note="Expect a spike after a worker crash.")
-panel("Waiting queue growth per second","queue:backlog_growth","Net change","signed",width=24,note="Positive values indicate a growing backlog.")
 save()
 
 def expected_scale(online):
@@ -228,26 +223,11 @@ for title,metric,sign in [("Time since last success","success",-1),("Next check 
     q="source_"+metric+"_timestamp_seconds"+s
     expr="clamp_min(("+q+" - time()) * "+str(sign)+",0) and ("+q+" > 0)"
     panel(title,expr,"{{source}}","s","bargauge",12,note="Times follow each source's own interval. Disabled or unreported sources have no timer.",empty="No scheduled run yet")
-row("How many checks ran?")
-panel("Successful checks","source_runs_ok"+s,"{{source}}",note="Includes unchanged checks. Flat lines beyond the interval warrant investigation.")
-panel("Failed checks","source_runs_failed"+s,"{{source}}",note="Repeated failures indicate a provider, storage or broker issue.")
-panel("Check duration","source_duration_seconds"+s,"{{source}}","s",note="The latest attempt includes staging and publication. Watch for a sustained rise.")
-panel("Checks with no changes","source_unchanged"+s,"{{source}}",note="These successful polls did not need a new queue message.")
-row("What happened to the records?")
-for key,title in [("fetched","Records read"),("inserted","New records stored"),
-                  ("updated","Changed records stored"),("skipped","Duplicates, older or unchanged rows skipped")]:
-    panel(title,"source_records_"+key+s,"{{source}}",note="Cumulative counts from completed per-source batches. Identical captures are skipped before parsing.")
-row("What did the providers return?")
-panel("Fetch time per source","fetch_duration_seconds"+s,"{{source}}","s",note="Rising fetch times can indicate upstream throttling.")
-panel("Bytes downloaded per source","bytes_fetched"+s,"{{source}}","bytes",note="A sudden drop could signal a partial response.")
-row("Did collection reach the queue?")
-tile("Batches published · last run","batches_published",width=6,note="Zero is normal for a successful unchanged check.")
-tile("Last collection succeeded","ingestion_last_run_success","bool",(.99,.5),6,"False means the collector failed.")
-tile("Pending retries",'pipeline_batches{status="pending"}',limits=(1,5),note="Pending counts database retries only.")
-tile("Oldest pending retry","oldest_pending_batch_age_seconds","s",(300,600),note="Check delivery retries above ten minutes.")
-panel("Participating sources · batches published","source_batches_published"+s,"{{source}}",kind="bargauge",width=12,note="A changed source publishes one message. Unchanged polls publish none.")
-panel("Aggregation succeeded · 1 means yes","aggregation_last_run_success","Success",width=12,limits=(.99,.5),note="Zero means the latest claims rebuild failed.")
-panel("Job durations",[("Ingestion","ingestion_duration_seconds"),("Aggregation","aggregation_duration_seconds")],"","s",width=24,note="Compare durations with configured job intervals.")
+row("What changed?")
+for title,metric in [("New records stored","source_records_inserted"),
+                     ("Duplicate, older or unchanged records skipped","source_records_skipped")]:
+    panel(title,metric+s,"{{source}}","short","bargauge",12,
+          note="Total from completed single-source batches. Unchanged captures skip processing entirely.")
 save()
 
 start("data")
@@ -259,14 +239,6 @@ tile("Database size","sum(pg_database_size_bytes)","bytes",note="Watch for susta
 row("What has made it through?")
 panel("Batches by status","pipeline_batches","{{status}}",note="Check failed and persistent processing batches.")
 panel("Stored records by source and tier","pipeline_records"+s,"{{source}} · {{tier}}","short","bargauge",note="A missing source may indicate collection or validation failures.")
-panel("Model claims by field","pipeline_claims","{{domain}}","short","bargauge",note="Counts include withheld claims. Look for unexpected missing domains.")
-panel("Processing errors by stage","pipeline_processing_errors","{{stage}}",note="Increasing counts point to verification, parse or record validation problems.")
-panel("Claims in the latest rebuild",[("Retained","claims_written"),("Insufficient evidence","claims_insufficient_evidence")],"",width=24,note="High withholding means more evidence is needed.")
-row("Can people reach the dashboard?")
-panel("Open WebSocket connections","active_websocket_connections","Connected","short",width=8,note="Zero with open browsers suggests a disconnect.")
-panel("Refreshes sent per second",rate("websocket_messages_pushed_total"),"Refreshes",width=8,note="Expect updates after successful rebuilds.")
-panel("HTTP requests per second","sum by(status)(rate(http_requests_total[1m]))","{{status}}",width=8,note="Check dashboard logs for 5xx responses.")
-panel("HTTP response time · p95","histogram_quantile(.95,sum by(le)(rate(http_request_duration_seconds_bucket[1m])))","p95","s",width=24,limits=(.5,2),note="High latency makes field results slow to open.",empty="No recent HTTP requests")
 save()
 
 start("ai")
@@ -279,10 +251,6 @@ for item in panels[1:]:
     item["options"].update(colorMode="value",textMode="value",justifyMode="center")
     item["fieldConfig"]["defaults"].update(decimals=0,noValue="No reading")
 panel("Requests and cache hits per minute","sum by(status)(rate(ai_calls_total[1m]))*60","{{status}}",width=24,note="Check sustained retries or failures. A flat zero means no activity.")
-row("Are the answers usable?")
-panel("Rejected answers per minute","sum by(reason)(rate(ai_rejected_total[1m]))*60","{{reason}}",width=8,note="A rise indicates verification rejected output.")
-panel("Last route · 1 means selected","ai_active_model","{{model}}",width=8,note="Both zero means no requests. Persistent fallback suggests primary issues.")
-panel("Daily requests vs cap",[("Used","ai_daily_calls_used"),("Budget","ai_daily_cap")],"",width=8,note="At the limit the helper skips requests.")
 save()
 
 start("viva")
@@ -293,10 +261,6 @@ row("Does the backlog drain after recovery?")
 panel("Database reachable · 1 means up",db,"Database",limits=(.99,.5),width=8,height=5,note="Zero during the simulated outage is expected.")
 panel("Batches waiting",depth,"Ready",limits=(10,20),width=8,height=5,note="Should fall after the database returns.")
 panel("Firing alerts",firing,"Active",limits=(1,2),width=8,height=5,note="Check At a glance if alerts persist.")
-row("Did replay change the stored data?")
-panel("Delivery and replay events per minute",[("Delivered",delivered),("Duplicates",rate("duplicate_deliveries_total")+"*60"),("Redelivered",rate("rabbitmq_global_messages_redelivered_total")+"*60")],"",width=8,height=5,note="Replays should increase duplicates without growing stored rows.")
-panel("Stored records","sum(pipeline_records)","Rows",width=8,height=5,note="Should remain constant on replay.")
-panel("Messages quarantined","pipeline:dead","Dead letters",width=8,limits=(1,2),height=5,note="One poison message should add one.")
 save()
 
 # Each visible stat uses a range query so Grafana can draw its history.
@@ -375,9 +339,4 @@ panel("Batches published vs processed per minute",
       [("Published",published+" or vector(0)"),("Processed","max(pipeline:batches_per_minute) or vector(0)")],"",
       note="A sustained gap with more published than processed means backlog is growing. Replays and dead letters also count as broker traffic. Check waiting batches for the actual depth.")
 panels[-1]["fieldConfig"]["defaults"]["custom"].update(axisLabel="Batches / min",fillOpacity=0)
-row("Is anything failing?")
-panel("Failed attempts · share","pipeline:error_ratio","Failure ratio","percentunit",limits=(.05,.1),note="Over 10% is high.")
-panels.append(dict(id=90,title="Which alerts are firing?",type="alertlist",gridPos=dict(x=12,y=y,w=12,h=7),
-    description="Open firing alerts for the recovery note. An empty list means no firing rules.",
-    options=dict(showOptions="current",maxItems=10,stateFilter=dict(firing=True,pending=False,noData=False,normal=False,error=True))))
 save()
