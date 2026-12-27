@@ -1,0 +1,137 @@
+name: atlas-demo
+x-small: &small
+  cpus: 0.5
+  mem_limit: 160m
+  logging: {driver: json-file, options: {max-size: "5m", max-file: "2"}}
+x-env: &env
+  ATLAS_PROJECT: ${COMPOSE_PROJECT_NAME}
+  PGHOST: postgres
+  PGUSER: synthetic
+  PGDATABASE: atlas_demo
+  PGPASSWORD: local-demo-only
+  ATLAS_AI: "false"
+  PUSHGATEWAY_URL: http://pushgateway:9091
+  EXPECTED_WORKERS: ${DEMO_WORKERS:-2}
+x-amqp: &amqp
+  <<: *env
+  AMQP_URL: amqp://synthetic:local-demo-only@rabbitmq:5672/demo
+  ATLAS_QUEUE: synthetic.batches
+x-app: &app
+  <<: *small
+  build: {context: ., dockerfile: Dockerfile.worker, target: live-demo}
+  environment: *env
+  entrypoint: [python, -m, atlas.demo]
+  depends_on:
+    postgres: {condition: service_healthy}
+  restart: on-failure:5
+services:
+  rabbitmq:
+    <<: *small
+    image: rabbitmq:4.4.2-management-alpine
+    hostname: demo-broker
+    mem_limit: 384m
+    cpus: 1
+    environment:
+      RABBITMQ_DEFAULT_USER: synthetic
+      RABBITMQ_DEFAULT_PASS: local-demo-only
+      RABBITMQ_DEFAULT_VHOST: demo
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 2:2"
+    volumes: [demo_broker:/var/lib/rabbitmq, ./monitoring/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro]
+    networks: [default, ui]
+    ports: ["127.0.0.1:35672:15672"]
+    healthcheck:
+      test: [CMD-SHELL, "nc -z 127.0.0.1 5672"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+  postgres:
+    <<: *small
+    image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    environment: {POSTGRES_USER: synthetic, POSTGRES_DB: atlas_demo, POSTGRES_PASSWORD: local-demo-only}
+    command: [postgres, -c, shared_buffers=32MB, -c, max_wal_size=128MB]
+    mem_limit: 256m
+    cpus: 1
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, synthetic, -d, atlas_demo]
+      interval: 3s
+      retries: 30
+  generator:
+    <<: *app
+    command: [generate]
+    environment:
+      <<: *amqp
+      DEMO_INTERVAL: ${DEMO_INTERVAL:-10}
+      DEMO_SEED: ${DEMO_SEED:-42}
+      DEMO_MAX_BATCHES: ${DEMO_MAX_BATCHES:-5000}
+      DEMO_MAX_ROWS: ${DEMO_MAX_ROWS:-80}
+      DEMO_INVALID_PERCENT: ${DEMO_INVALID_PERCENT:-0}
+      DEMO_KEEP: ${DEMO_KEEP:-300}
+      DEMO_BURST: ${DEMO_BURST:-1}
+    volumes: [raw:/app/data/staging]
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+      pushgateway: {condition: service_started}
+  worker:
+    <<: *app
+    command: [worker]
+    deploy: {replicas: "${DEMO_WORKERS:-2}"}
+    environment: *amqp
+    stop_grace_period: 40s
+    volumes: [raw:/app/data/staging:ro]
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+  claim-scheduler:
+    <<: *app
+    command: [claims]
+    mem_limit: 320m
+  dashboard:
+    <<: *app
+    command: [dashboard]
+    restart: on-failure
+    volumes: [raw:/app/data/staging:ro]
+    networks: [default, ui]
+    ports: ["127.0.0.1:38080:8080"]
+    mem_limit: 256m
+  state:
+    <<: *app
+    command: [state]
+    volumes: [raw:/app/data/staging:ro]
+  pushgateway:
+    <<: *small
+    image: prom/pushgateway:v1.11.4
+  prometheus:
+    <<: *small
+    image: prom/prometheus:v3.17.0
+    mem_limit: 320m
+    command: ["--config.file=/etc/prometheus/prometheus.yml","--storage.tsdb.path=/prometheus","--storage.tsdb.retention.time=${DEMO_PROM_RETENTION:-6h}","--storage.tsdb.retention.size=256MB"]
+    volumes: [demo_metrics:/prometheus, ./demo/prometheus.yml:/etc/prometheus/prometheus.yml:ro]
+    networks: [default, ui]
+    ports: ["127.0.0.1:39090:9090"]
+  grafana:
+    <<: *small
+    image: grafana/grafana:13.4.1
+    mem_limit: 384m
+    cpus: 1
+    environment:
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /boards/live.json
+      GF_SECURITY_ADMIN_PASSWORD: local-demo-only
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes: [./demo/provisioning:/etc/grafana/provisioning:ro, ./demo/boards:/boards:ro]
+    networks: [default, ui]
+    ports: ["127.0.0.1:33000:3000"]
+networks:
+  ui: {}
+  default: {internal: true}
+volumes:
+  raw: {}
+  demo_broker: {}
+  db: {}
+  demo_metrics: {}

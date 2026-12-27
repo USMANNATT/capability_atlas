@@ -38,6 +38,15 @@ class Worker:
                     "batches_dead_lettered", "rows_written", "checksum_failures",
                     "duplicate_deliveries", "db_errors"):
             setattr(self, key, metric(Counter, key + "_total"))
+        if os.getenv("ATLAS_PROJECT") == "atlas-demo":
+            from pathlib import Path
+            group = Path("/sys/fs/cgroup")
+            if (group/"cpu.stat").exists() and (group/"memory.current").exists():
+                cpu = metric(Gauge, "demo_cpu_seconds")
+                cpu.set_function(lambda: int(dict(line.split() for line in
+                    (group/"cpu.stat").read_text().splitlines())["usage_usec"])/1e6)
+                metric(Gauge, "demo_memory_bytes").set_function(
+                    lambda: int((group/"memory.current").read_text()))
         self.busy = metric(Gauge, "worker_busy")
         self.success = metric(Gauge, "worker_last_success_timestamp_seconds")
         metric(Gauge, "worker_started_timestamp_seconds").set_to_current_time()

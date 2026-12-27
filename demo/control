@@ -1,0 +1,23 @@
+#!/bin/sh
+# Explicit project and file: never inherit a user's Compose project, profiles or secrets.
+set -eu
+cd "$(dirname "$0")/.."
+demo_compose() {
+    docker compose --env-file /dev/null -p atlas-demo -f compose.demo.yml "$@"
+}
+case "${1:-}" in
+  burst|duplicate|invalid|poison)
+    demo_compose exec -T generator python -m atlas.demo "$@" ;;
+  reset)
+    if [ "${2:-}" != "--confirm-atlas-demo" ]; then
+        echo 'Refusing reset without --confirm-atlas-demo' >&2
+        exit 2
+    fi
+    for volume in atlas-demo_db atlas-demo_demo_broker atlas-demo_raw atlas-demo_demo_metrics; do
+        if docker volume inspect "$volume" >/dev/null 2>&1; then
+            test "$(docker volume inspect --format '{{index .Labels "com.docker.compose.project"}}' "$volume")" = atlas-demo
+        fi
+    done
+    demo_compose down --volumes ;;
+  *) echo 'Use: demo/control burst 50 | invalid | duplicate | poison | reset --confirm-atlas-demo' >&2; exit 2 ;;
+esac

@@ -12,12 +12,54 @@ from urllib.request import urlopen
 BOARDS = Path(__file__).resolve().parents[1]/"monitoring/grafana/dashboards"
 
 
+def validate_demo(api, workers):
+    board = json.loads((BOARDS.parents[2]/"demo/boards/live.json").read_text())
+    end = int(time.time())
+    failed = []
+    count = 0
+    online = api("query",query='up{job="workers"} == 1')["result"]
+    if len(online) != workers:
+        failed.append(f"Expected {workers} live workers, found {len(online)}")
+    for panel in board["panels"]:
+        for target in panel.get("targets",[]):
+            count += 1
+            name = panel["title"]
+            try:
+                if target["datasource"]["uid"] != "demo-prom":
+                    raise ValueError("wrong datasource")
+                expr = target["expr"]
+                if target["instant"]:
+                    rows = api("query",query=expr)["result"]
+                else:
+                    rows = api("query_range",query=expr,start=end-300,end=end,step=5)["result"]
+                if name == "Availability":
+                    roster = {r["metric"]["worker"] for r in api("query",query="worker_expected")["result"]}
+                    if not roster or not roster <= {r["metric"]["worker"] for r in rows}:
+                        raise ValueError("configured worker missing")
+                if not any(math.isfinite(float(v)) for r in rows for _,v in
+                           (r["values"] if "values" in r else [r["value"]])):
+                    if name.startswith(("Mean ","Worker CPU","Worker RAM")) or workers == 0:
+                        print("Idle or unsupported:",name)
+                    else:
+                        failed.append("Empty "+name)
+            except Exception as exc:
+                failed.append(f"{name}: {exc}")
+    for failure in failed:
+        print(failure)
+    print(count,"demo queries checked;",len(failed),"failures")
+    return int(bool(failed))
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--url",default="http://localhost:9090")
-    parser.add_argument("--workers",type=int,default=4)
+    parser.add_argument("--url")
+    parser.add_argument("--demo",action="store_true")
+    parser.add_argument("--workers",type=int)
     parser.add_argument("--resources",action="store_true")
     args = parser.parse_args()
+    args.url = args.url or ("http://localhost:39090" if args.demo else "http://localhost:9090")
+    if args.workers is None:
+        args.workers = 2 if args.demo else 4
 
     def api(path,**params):
         with urlopen(args.url+"/api/v1/"+path+"?"+urlencode(params),timeout=10) as response:
@@ -25,6 +67,9 @@ def main():
         if result["status"] != "success":
             raise ValueError(result["error"])
         return result["data"]
+
+    if args.demo:
+        return validate_demo(api, args.workers)
 
     failures = []
     targets = api("targets",state="active")["activeTargets"]

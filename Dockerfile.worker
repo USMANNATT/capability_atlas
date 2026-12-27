@@ -8,6 +8,16 @@ COPY config/*.yaml ./config/
 COPY migrations/*.sql ./migrations/
 CMD ["python", "-m", "atlas.workers.consumer"]
 
+FROM worker AS live-demo
+COPY atlas/ingestion/*.py ./atlas/ingestion/
+COPY atlas/aggregation/*.py ./atlas/aggregation/
+COPY atlas/dashboard/*.py ./atlas/dashboard/
+COPY web/ ./web/
+RUN echo 'ALTER TABLE records ALTER COLUMN record_id RESTART WITH 8000000000000;' > migrations/004_demo.sql
+RUN sed -i "s/Capability Atlas/SYNTHETIC DEMO · Capability Atlas/g" web/index.html && sed -i "s/18080/38080/g;s/13000/33000/g" web/cards.js
+
+COPY atlas/demo.py ./atlas/
+
 FROM worker AS tests
 COPY atlas/ingestion/*.py ./atlas/ingestion/
 COPY atlas/aggregation/*.py ./atlas/aggregation/

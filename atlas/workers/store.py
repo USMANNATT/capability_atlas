@@ -1,5 +1,6 @@
 """Database boundary for one RabbitMQ delivery."""
 import json
+import os
 from pathlib import Path
 import re
 import zipfile
@@ -138,6 +139,8 @@ def process(db, key, staging):
         raw = read(folder / "manifest.json")
         checksum = digest(raw)
         manifest = json.loads(raw)
+        check(bool(manifest.get("synthetic")) == (os.getenv("ATLAS_PROJECT") == "atlas-demo"),
+              "wrong pipeline")
         collected = utc(manifest["staged_at"])
         payloads = verified(folder, manifest)
         if manifest.get("source") in {item[0] for item in payloads}:
