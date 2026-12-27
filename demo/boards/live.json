@@ -1495,7 +1495,7 @@
     },
     {
       "type": "row",
-      "title": "04   Last five minutes",
+      "title": "04   Fault tolerance",
       "collapsed": false,
       "panels": [],
       "gridPos": {
@@ -1507,6 +1507,272 @@
       "id": 21
     },
     {
+      "title": "Ready · waiting for delivery",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "demo-prom"
+      },
+      "description": "Main queue messages waiting for a worker, including requeued deliveries. A persistent increase means workers are falling behind.",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 8,
+        "h": 5
+      },
+      "options": {
+        "graphMode": "area",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": false,
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rabbitmq_queue_messages_ready{job=\"queues\",queue=\"synthetic.batches\"})",
+          "legendFormat": "Ready · waiting for delivery",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "demo-prom"
+          },
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "noValue": "No reading",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "gray"
+              },
+              {
+                "value": 0,
+                "color": "green"
+              },
+              {
+                "value": 5,
+                "color": "yellow"
+              },
+              {
+                "value": 30,
+                "color": "red"
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "—",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "id": 22
+    },
+    {
+      "title": "Unacked · with workers",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "demo-prom"
+      },
+      "description": "Delivered but not acknowledged. Each worker holds at most one batch. After a crash RabbitMQ requeues unfinished work.",
+      "gridPos": {
+        "x": 8,
+        "y": 19,
+        "w": 8,
+        "h": 5
+      },
+      "options": {
+        "graphMode": "area",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": false,
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rabbitmq_queue_messages_unacked{job=\"queues\",queue=\"synthetic.batches\"})",
+          "legendFormat": "Unacked · with workers",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "demo-prom"
+          },
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "noValue": "No reading",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "gray"
+              },
+              {
+                "value": 0,
+                "color": "green"
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "—",
+                  "color": "gray"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "id": 23
+    },
+    {
+      "title": "Redelivered / sec",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "demo-prom"
+      },
+      "description": "Repeat deliveries per second over the last 30 seconds. A spike can follow a worker crash or retry. RabbitMQ may use a shorter averaging window.",
+      "gridPos": {
+        "x": 16,
+        "y": 19,
+        "w": 8,
+        "h": 5
+      },
+      "options": {
+        "graphMode": "area",
+        "colorMode": "value",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": false,
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(rabbitmq_queue_messages_redelivered_total{job=\"queues\",queue=\"synthetic.batches\"}[30s]))",
+          "legendFormat": "Redelivered / sec",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "demo-prom"
+          },
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "noValue": "No reading",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "gray"
+              },
+              {
+                "value": 0,
+                "color": "green"
+              },
+              {
+                "value": 0.0001,
+                "color": "yellow"
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "—",
+                  "color": "gray"
+                }
+              }
+            }
+          ],
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "id": 24
+    },
+    {
+      "type": "row",
+      "title": "05   Last five minutes",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "h": 1,
+        "w": 24
+      },
+      "id": 25
+    },
+    {
       "title": "Batches per minute",
       "type": "timeseries",
       "datasource": {
@@ -1516,7 +1782,7 @@
       "description": "Batches per minute · isolated synthetic workload only.",
       "gridPos": {
         "x": 0,
-        "y": 19,
+        "y": 25,
         "w": 12,
         "h": 7
       },
@@ -1597,7 +1863,7 @@
         },
         "overrides": []
       },
-      "id": 22
+      "id": 26
     },
     {
       "title": "Waiting batches",
@@ -1609,7 +1875,7 @@
       "description": "Waiting batches · isolated synthetic workload only.",
       "gridPos": {
         "x": 12,
-        "y": 19,
+        "y": 25,
         "w": 12,
         "h": 7
       },
@@ -1678,7 +1944,7 @@
         },
         "overrides": []
       },
-      "id": 23
+      "id": 27
     },
     {
       "title": "Records written per minute",
@@ -1690,7 +1956,7 @@
       "description": "Records written per minute · isolated synthetic workload only.",
       "gridPos": {
         "x": 0,
-        "y": 26,
+        "y": 32,
         "w": 12,
         "h": 7
       },
@@ -1759,7 +2025,7 @@
         },
         "overrides": []
       },
-      "id": 24
+      "id": 28
     },
     {
       "title": "Mean processing time",
@@ -1771,7 +2037,7 @@
       "description": "Mean processing time · isolated synthetic workload only.",
       "gridPos": {
         "x": 12,
-        "y": 26,
+        "y": 32,
         "w": 12,
         "h": 7
       },
@@ -1840,7 +2106,7 @@
         },
         "overrides": []
       },
-      "id": 25
+      "id": 29
     },
     {
       "title": "Worker CPU · share of one core",
@@ -1852,7 +2118,7 @@
       "description": "Worker CPU · share of one core · isolated synthetic workload only.",
       "gridPos": {
         "x": 0,
-        "y": 33,
+        "y": 39,
         "w": 12,
         "h": 7
       },
@@ -1921,7 +2187,7 @@
         },
         "overrides": []
       },
-      "id": 26
+      "id": 30
     },
     {
       "title": "Worker RAM",
@@ -1933,7 +2199,7 @@
       "description": "Worker RAM · isolated synthetic workload only.",
       "gridPos": {
         "x": 12,
-        "y": 33,
+        "y": 39,
         "w": 12,
         "h": 7
       },
@@ -2002,20 +2268,20 @@
         },
         "overrides": []
       },
-      "id": 27
+      "id": 31
     },
     {
       "type": "row",
-      "title": "05   Worker health",
+      "title": "06   Worker health",
       "collapsed": false,
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 40,
+        "y": 46,
         "h": 1,
         "w": 24
       },
-      "id": 28
+      "id": 32
     },
     {
       "title": "Availability",
@@ -2027,7 +2293,7 @@
       "description": "Availability · isolated synthetic workload only.",
       "gridPos": {
         "x": 0,
-        "y": 41,
+        "y": 47,
         "w": 24,
         "h": 5
       },
@@ -2112,7 +2378,7 @@
         },
         "overrides": []
       },
-      "id": 29
+      "id": 33
     },
     {
       "title": "Batches since start",
@@ -2124,7 +2390,7 @@
       "description": "Batches since start · isolated synthetic workload only.",
       "gridPos": {
         "x": 0,
-        "y": 46,
+        "y": 52,
         "w": 12,
         "h": 5
       },
@@ -2201,7 +2467,7 @@
         },
         "overrides": []
       },
-      "id": 30
+      "id": 34
     },
     {
       "title": "Records / min",
@@ -2213,7 +2479,7 @@
       "description": "Records / min · isolated synthetic workload only.",
       "gridPos": {
         "x": 12,
-        "y": 46,
+        "y": 52,
         "w": 12,
         "h": 5
       },
@@ -2290,7 +2556,7 @@
         },
         "overrides": []
       },
-      "id": 31
+      "id": 35
     },
     {
       "title": "Failed attempts",
@@ -2302,7 +2568,7 @@
       "description": "Failed attempts · isolated synthetic workload only.",
       "gridPos": {
         "x": 0,
-        "y": 51,
+        "y": 57,
         "w": 12,
         "h": 5
       },
@@ -2383,7 +2649,7 @@
         },
         "overrides": []
       },
-      "id": 32
+      "id": 36
     },
     {
       "title": "Last success",
@@ -2395,7 +2661,7 @@
       "description": "Last success · isolated synthetic workload only.",
       "gridPos": {
         "x": 12,
-        "y": 51,
+        "y": 57,
         "w": 12,
         "h": 5
       },
@@ -2472,7 +2738,7 @@
         },
         "overrides": []
       },
-      "id": 33
+      "id": 37
     }
   ]
 }

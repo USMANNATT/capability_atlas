@@ -77,7 +77,17 @@ for i,(title,q,unit) in enumerate([
     ("Next batch","clamp_min(max(demo_next_timestamp_seconds) - time(),0) and (max(demo_running) == 1)","s")]):
     draw(title,q,i*4,4,unit,steps=[(.8,"yellow"),(.98,"red")] if i==3 else None)
 
-row("04   Last five minutes")
+row("04   Fault tolerance")
+draw("Ready · waiting for delivery",waiting,0,8,"none",steps=[(5,"yellow"),(30,"red")],
+     note="Main queue messages waiting for a worker, including requeued deliveries. A persistent increase means workers are falling behind.")
+draw("Unacked · with workers",processing,8,8,"none",
+     note="Delivered but not acknowledged. Each worker holds at most one batch. After a crash RabbitMQ requeues unfinished work.")
+draw("Redelivered / sec","sum(rate(rabbitmq_queue_messages_redelivered_total"+queue+"[30s]))",
+     16,8,"none",steps=[(.0001,"yellow")],
+     note="Repeat deliveries per second over the last 30 seconds. A spike can follow a worker crash or retry. RabbitMQ may use a shorter averaging window.")
+panels[-1]["fieldConfig"]["defaults"]["decimals"]=2
+
+row("05   Last five minutes")
 for i,(title,q,unit) in enumerate([
     ("Batches per minute",[("Generated",generated),("Processed",batches)],"short"),
     ("Waiting batches",waiting,"short"),("Records written per minute",rows,"short"),
@@ -88,7 +98,7 @@ for i,(title,q,unit) in enumerate([
         y+=7
     draw(title,q,i%2*12,12,unit,chart=True,legend="{{worker}}" if i>=4 else "")
 
-row("05   Worker health")
+row("06   Worker health")
 # Include recently scaled-up replicas even after they stop, as well as configured slots.
 roster="max by(worker) (worker_expected) or max by(worker) (present_over_time(worker_info[6h]))"
 offline=f"(({roster}) * -1)"
