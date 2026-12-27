@@ -2,7 +2,7 @@ FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0
 WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-COPY config/discovery.yaml ./config/
+COPY config/discovery.yaml config/sources.yaml ./config/
 COPY atlas/__init__.py atlas/common.py atlas/metrics.py ./atlas/
 COPY atlas/ingestion/*.py ./atlas/ingestion/
 CMD ["python", "-m", "atlas.ingestion.ingest"]

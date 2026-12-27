@@ -89,6 +89,9 @@ def test_file_tracking(setup):
     ]:
         (inbox / name).write_bytes(body)
         ingest.run(staging, inbox)
+        if not expected:
+            assert channel.basic_publish.call_count == 1
+            continue
         event = json.loads(channel.basic_publish.call_args.kwargs["body"])
         files = json.loads((staging / event["manifest"]).read_bytes())["files"]
         assert [f["inbox_name"] for f in files if "inbox_name" in f] == expected

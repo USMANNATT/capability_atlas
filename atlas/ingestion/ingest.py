@@ -70,11 +70,16 @@ def fetch(batch, name, url):
         return request(batch, name, url, stats)
 
 
-def request(batch, name, url, stats):
+def request(batch, name, url, stats, observe=None):
     headers = {"User-Agent": UA, "Accept-Encoding": "identity"}
     if url.startswith(GITHUB + "/") and os.getenv("GITHUB_TOKEN"):
         headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
-    with requests.get(url, headers=headers, stream=True, timeout=(5, 60),
+    if name == "huggingface.json" and os.getenv("HF_TOKEN"):
+        headers["Authorization"] = "Bearer " + os.environ["HF_TOKEN"]
+    private = {}
+    if name == "stackexchange.json" and os.getenv("STACK_EXCHANGE_KEY"):
+        private["params"] = {"key":os.environ["STACK_EXCHANGE_KEY"]}
+    with requests.get(url, **private, headers=headers, stream=True, timeout=(5, 60),
                       allow_redirects=False) as response:
         body = response.raw.read(decode_content=False)
         stats["bytes_fetched"] += len(body)
@@ -84,14 +89,17 @@ def request(batch, name, url, stats):
                     content_encoding=response.headers.get("Content-Encoding"))
         if response.status_code != 200:
             marker(batch / "http-error.json", meta)
+        if observe:
+            observe(response, body)
+        if response.status_code != 200:
             raise RuntimeError(f"{name}: HTTP {response.status_code}")
         return meta
 
 
-def collect(batch, inbox, seen):
+def collect(batch, inbox, seen, sources=None, get=fetch, scan=True, report=None):
     files = []
-    for name, url in SOURCES.items():
-        files.append(fetch(batch, name, url))
+    for name, url in (SOURCES if sources is None else sources).items():
+        files.append(get(batch, name, url))
         if name == "topstories.json":
             # Only inspect IDs for request routing. Never rewrite the payload.
             ids = json.loads((batch / name).read_bytes())
@@ -100,12 +108,14 @@ def collect(batch, inbox, seen):
             for index, item in enumerate(ids[:3]):
                 if type(item) is not int or item <= 0:
                     raise ValueError("invalid Firebase story ID")
-                files.append(fetch(batch, f"story-{index}.json", f"{FIREBASE}/item/{item}.json"))
+                files.append(get(batch, f"story-{index}.json", f"{FIREBASE}/item/{item}.json"))
 
+    if not scan:
+        return files
     for path in sorted(inbox.iterdir()):
         if path.suffix.lower() != ".csv" or path.is_symlink() or not path.is_file():
             continue
-        with telemetry.fetch("inbox") as stats:
+        with (report or telemetry).fetch("inbox") as stats:
             body = path.read_bytes()
             stats["bytes_fetched"] += len(body)
         if (path.name, digest(body)) not in seen:
@@ -140,10 +150,10 @@ def publish(event):
             connection.close()
 
 
-def deliver(batch):
+def deliver(batch, report=None):
     event = dict(batch_id=batch.name, manifest=f"{batch.name}/manifest.json")
     publish(event)
-    telemetry.published += 1
+    (report or telemetry).published += 1
     marker(batch / "confirmed.json", {"confirmed_at": now()})
     print(json.dumps(event), flush=True)
 
@@ -166,11 +176,15 @@ def collect_or_resume(staging, inbox):
     with (staging / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         seen = set()
+        prior = None
         for manifest in sorted(staging.glob("*/manifest.json")):
             if not (manifest.parent / "confirmed.json").exists():
                 deliver(manifest.parent)
                 return
-            for entry in json.loads(manifest.read_bytes())["files"]:
+            data = json.loads(manifest.read_bytes())
+            if not data.get("source") and (not prior or prior["staged_at"] < data["staged_at"]):
+                prior = data
+            for entry in data["files"]:
                 if "inbox_name" in entry:
                     seen.add((entry["inbox_name"], entry["checksum"]))
 
@@ -178,10 +192,24 @@ def collect_or_resume(staging, inbox):
         batch.mkdir()
         sync_directory(staging)
         files = collect(batch, inbox, seen)
+        if prior and not any("inbox_name" in f for f in files):
+            old = {f["path"]:f["checksum"] for f in prior["files"] if "inbox_name" not in f}
+            if old == {f["path"]:f["checksum"] for f in files}:
+                marker(batch / "unchanged.json",dict(files=files))
+                return
         marker(batch / "manifest.json", dict(batch_id=batch.name, staged_at=now(), files=files))
         deliver(batch)
 
 
 if __name__ == "__main__":
-    run(Path(os.getenv("ATLAS_STAGING", DATA / "staging")),
-        Path(os.getenv("ATLAS_INBOX", DATA / "inbox")))
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--source")
+    args = parser.parse_args()
+    staging = Path(os.getenv("ATLAS_STAGING", DATA / "staging"))
+    inbox = Path(os.getenv("ATLAS_INBOX", DATA / "inbox"))
+    if args.source:
+        from atlas.ingestion.scheduler import once
+        once(args.source,staging,inbox)
+    else:
+        run(staging,inbox)

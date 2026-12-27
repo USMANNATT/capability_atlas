@@ -29,7 +29,7 @@ services:
       timeout: 5s
       retries: 20
 
-  ingest:
+  ingest: &ingest
     profiles: ["ingestion"]
     build:
       context: .
@@ -44,9 +44,33 @@ services:
       ATLAS_QUEUE: ${ATLAS_QUEUE:-atlas.batches}
       PUSHGATEWAY_URL: ${PUSHGATEWAY_URL:-http://pushgateway:9091}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      STACK_EXCHANGE_KEY: ${STACK_EXCHANGE_KEY:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+      ATLAS_UNCHANGED_DAYS: ${ATLAS_UNCHANGED_DAYS:-7}
+      ATLAS_INTERVAL_INBOX: ${ATLAS_INTERVAL_INBOX:-}
+      ATLAS_INTERVAL_HN: ${ATLAS_INTERVAL_HN:-}
+      ATLAS_INTERVAL_GITHUB: ${ATLAS_INTERVAL_GITHUB:-}
+      ATLAS_INTERVAL_HUGGINGFACE: ${ATLAS_INTERVAL_HUGGINGFACE:-}
+      ATLAS_INTERVAL_STACKEXCHANGE: ${ATLAS_INTERVAL_STACKEXCHANGE:-}
+      ATLAS_INTERVAL_ARXIV: ${ATLAS_INTERVAL_ARXIV:-}
+      ATLAS_INTERVAL_SWEBENCH: ${ATLAS_INTERVAL_SWEBENCH:-}
+      ATLAS_INTERVAL_AIDER: ${ATLAS_INTERVAL_AIDER:-}
+      ATLAS_INTERVAL_EPOCH: ${ATLAS_INTERVAL_EPOCH:-}
     volumes:
       - ./data/inbox:/app/data/inbox:ro
       - ./data/staging:/app/data/staging
+
+  ingestion-scheduler:
+    <<: *ingest
+    profiles: []
+    command: [python, -m, atlas.ingestion.scheduler]
+    restart: on-failure
+    stop_grace_period: 100s
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      pushgateway:
+        condition: service_started
 
   postgres:
     image: postgres:16.16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
@@ -112,6 +136,8 @@ services:
 
   dashboard:
     <<: *claims
+    volumes:
+      - ./data/staging:/app/data/staging:ro
     command: ["python", "-m", "atlas.dashboard.dashboard"]
     restart: on-failure
     ports:
@@ -119,6 +145,8 @@ services:
 
   state:
     <<: *claims
+    volumes:
+      - ./data/staging:/app/data/staging:ro
     command: [python, -m, atlas.dashboard.telemetry]
     environment:
       <<: *claims-db

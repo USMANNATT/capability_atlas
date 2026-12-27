@@ -122,3 +122,22 @@ def test_transaction_rollback(tmp_path):
         assert store.process(db, key, tmp_path)[0] == "retry"
         assert snapshot(db)[1:4] == before[1:4]
         assert db.execute("SELECT stage FROM processing_errors WHERE batch_id=%s", (key,)).fetchone() == ("store",)
+
+
+def test_scheduled_repeat_preserves_existing_record(tmp_path):
+    from atlas.ingestion.ingest import save, marker
+    from atlas.ingestion.scheduler import fixture
+    with psycopg.connect(autocommit=True) as db:
+        store.migrate(db)
+        for letter in "89":
+            key = letter*32
+            folder = tmp_path/key
+            folder.mkdir()
+            meta = save(folder/"huggingface.json",fixture("huggingface",1))
+            marker(folder/"manifest.json",dict(batch_id=key,files=[meta],source="huggingface",
+                                             staged_at=meta["fetched_at"]))
+            assert store.process(db,key,tmp_path)[0]=="done"
+        assert db.execute("SELECT batch_id FROM records WHERE source='huggingface'").fetchall()==[("8"*32,)]
+        assert db.execute("SELECT inserted,updated,skipped FROM batch_counts WHERE batch_id=%s",
+                          ("9"*32,)).fetchone()==(0,0,1)
+        assert not db.execute("SELECT 1 FROM assessments JOIN records USING(record_id) WHERE source='huggingface'").fetchall()

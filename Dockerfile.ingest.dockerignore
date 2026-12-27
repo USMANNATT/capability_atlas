@@ -4,3 +4,4 @@
 !atlas/*.py
 !atlas/ingestion/*.py
 !config/discovery.yaml
+!config/sources.yaml

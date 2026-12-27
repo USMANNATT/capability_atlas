@@ -1,4 +1,19 @@
 services:
+  state:
+    volumes: [demo:/app/data/staging:ro]
+  dashboard:
+    volumes: [demo:/app/data/staging:ro]
+  ingestion-scheduler:
+    profiles: [schedule-demo]
+    volumes:
+      - demo:/app/data/staging
+      - inbox:/app/data/inbox:ro
+    environment:
+      ATLAS_INGEST_DEMO: "1"
+      ATLAS_DEMO_FAIL: ${ATLAS_DEMO_FAIL:-}
+      GITHUB_TOKEN: ""
+      HF_TOKEN: ""
+      STACK_EXCHANGE_KEY: ""
   worker:
     volumes:
       - demo:/app/data/staging:ro

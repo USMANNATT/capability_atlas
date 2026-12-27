@@ -1,0 +1,34 @@
+inbox: {label: CSV inbox, seconds: 300, tier: manually_reviewed}
+hn: {label: Hacker News, seconds: 600, tier: community}
+github: {label: GitHub, seconds: 600, tier: community}
+huggingface:
+  label: Hugging Face Hub
+  tier: community
+  seconds: 1800
+  params:
+    search: coder
+    sort: trendingScore
+    limit: 25
+    expand: [downloads, likes, createdAt, cardData, trendingScore]
+stackexchange:
+  label: Stack Overflow
+  tier: community
+  seconds: 3600
+  params:
+    site: stackoverflow
+    tagged: github-copilot;chatgpt;openai-api;huggingface-transformers;claude-code
+    sort: activity
+    order: desc
+    pagesize: 25
+arxiv:
+  label: arXiv
+  tier: independent
+  seconds: 21600
+  params:
+    search_query: '(cat:cs.SE OR cat:cs.AI OR cat:cs.CL) AND (all:"coding agent" OR all:"code generation" OR all:"software engineering")'
+    sortBy: submittedDate
+    sortOrder: descending
+    max_results: 20
+swebench: {label: SWE-bench, seconds: 21600, tier: independent}
+aider: {label: Aider, seconds: 21600, tier: independent}
+epoch: {label: Epoch AI, seconds: 86400, tier: independent}

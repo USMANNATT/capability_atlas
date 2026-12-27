@@ -61,17 +61,18 @@ def verified(folder, manifest):
 
 UPSERT = """
 INSERT INTO records(batch_id,source,source_id,source_tier,title,clean_text,source_url,
- published_at,collected_at,raw_path,evidence_status,domain,details)
+ published_at,collected_at,raw_path,evidence_status,domain,details,content_hash)
 VALUES (%(batch)s,%(source)s,%(source_id)s,%(source_tier)s,%(title)s,%(clean_text)s,
  %(source_url)s,%(published_at)s,%(collected_at)s,%(raw_path)s,%(evidence_status)s,
- %(domain)s,%(details)s)
+ %(domain)s,%(details)s,%(content_hash)s)
 ON CONFLICT (source,source_id) DO UPDATE SET
  batch_id=excluded.batch_id, title=excluded.title, clean_text=excluded.clean_text,
  source_url=excluded.source_url,published_at=excluded.published_at,
  collected_at=excluded.collected_at,raw_path=excluded.raw_path,
- evidence_status=excluded.evidence_status,domain=excluded.domain,details=excluded.details
+ evidence_status=excluded.evidence_status,domain=excluded.domain,details=excluded.details, content_hash=excluded.content_hash
 WHERE records.collected_at <= excluded.collected_at
-RETURNING record_id
+  AND records.content_hash IS DISTINCT FROM excluded.content_hash
+RETURNING record_id, xmax = 0
 """
 ASSESS = """
 INSERT INTO assessments(record_id,batch_id,version,domain,company,model_version,result,
@@ -84,8 +85,8 @@ VALUES (%(rid)s,%(batch)s,%(version)s,%(domain)s,%(company)s,%(model_version)s,%
 """
 
 
-def persist(db, key, attempt, payloads, unique, errors):
-    stored = 0
+def persist(db, key, attempt, payloads, unique, errors, seen):
+    stored = inserted = 0
     with db.transaction():
         with db.cursor() as cur:
             cur.executemany("INSERT INTO batch_files VALUES (%s,%s,%s,%s,%s)",
@@ -96,10 +97,14 @@ def persist(db, key, attempt, payloads, unique, errors):
         # Stable ordering prevents concurrent overlapping batches locking rows in reverse order.
         for identity in sorted(unique):
             record, assessment = unique[identity]
-            result = db.execute(UPSERT, dict(record, batch=key, details=Jsonb(record["details"]))).fetchone()
+            content = {k:v for k,v in record.items() if k not in ("collected_at","raw_path")}
+            content_hash = digest(json.dumps([content,assessment],sort_keys=True).encode())
+            result = db.execute(UPSERT, dict(record, batch=key, content_hash=content_hash,
+                                             details=Jsonb(record["details"]))).fetchone()
             if not result:
                 continue
             stored += 1
+            inserted += int(result[1])
             if assessment is None:
                 continue
             rid = result[0]
@@ -109,6 +114,8 @@ def persist(db, key, attempt, payloads, unique, errors):
             if not last or last[1] != fingerprint:
                 db.execute(ASSESS, dict(assessment, batch=key, rid=rid, fingerprint=fingerprint,
                                         version=last[0]+1 if last else 1))
+        db.execute("INSERT INTO batch_counts VALUES (%s,%s,%s,%s,%s)",
+                   (key,seen,inserted,stored-inserted,seen-stored-len(errors)))
         db.execute("UPDATE batches SET status='done', updated_at=now() WHERE batch_id=%s", (key,))
     return stored
 
@@ -133,7 +140,9 @@ def process(db, key, staging):
         manifest = json.loads(raw)
         collected = utc(manifest["staged_at"])
         payloads = verified(folder, manifest)
-        if len(payloads) == 1:
+        if manifest.get("source") in {item[0] for item in payloads}:
+            source = manifest["source"]
+        elif len(payloads) == 1:
             source = payloads[0][0]
         db.execute("""INSERT INTO batches(batch_id,source,raw_path,checksum,status,attempts,collected_at)
             VALUES(%s,%s,%s,%s,'processing',%s,%s)
@@ -143,12 +152,12 @@ def process(db, key, staging):
         stage = "parse"
         unique, errors, seen = clean_batch(payloads)
         stage = "store"
-        stored = persist(db, key, attempt, payloads, unique, errors)
+        stored = persist(db, key, attempt, payloads, unique, errors, seen)
         metrics.worker.skips["invalid"].inc(len(errors))
         metrics.worker.skips["duplicate"].inc(seen-len(errors)-len(unique))
         metrics.worker.skips["older"].inc(len(unique)-stored)
         return "done", seen, stored
-    except (ValueError, KeyError, TypeError, IndexError, OSError, OverflowError, csv.Error,
+    except (ValueError, KeyError, TypeError, IndexError, OSError, OverflowError, csv.Error, EOFError,
             RecursionError, RuntimeError, yaml.YAMLError, zipfile.BadZipFile, zlib.error,
             psycopg.DataError, psycopg.IntegrityError) as exc:
         if str(exc) == "checksum mismatch":

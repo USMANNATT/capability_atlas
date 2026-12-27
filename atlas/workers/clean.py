@@ -1,5 +1,7 @@
 """Pure worker transformations. No network access or staging writes."""
 import csv
+import gzip
+from atlas.workers.references import papers, reference
 from datetime import date, datetime, timezone
 from html.parser import HTMLParser
 import io
@@ -121,6 +123,8 @@ def mapped(row, rules):
 
 def normalize(source, row, meta, member=None, license_hint=None):
     check(isinstance(row, dict), "expected object")
+    if source in ("stackexchange","huggingface","arxiv"):
+        return reference(source,row,meta)
     if source == "swebench" and "metadata" in row:
         check(isinstance(row["metadata"], dict), "invalid metadata")
         row = {**row, **row["metadata"]}
@@ -256,6 +260,9 @@ def epoch_items(body):
 
 
 def items(source, name, body):
+    if source == "arxiv":
+        yield from papers(body)
+        return
     if source == "epoch":
         yield from epoch_items(body)
         return
@@ -284,6 +291,10 @@ def clean_batch(payloads):
     unique, errors = {}, []
     seen = 0
     for source, meta, body in payloads:
+        if body.startswith(b"\x1f\x8b"):
+            with gzip.GzipFile(fileobj=io.BytesIO(body)) as gz:
+                body = gz.read(LIMIT["archive_bytes"]+1)
+            check(len(body)<=LIMIT["archive_bytes"],"oversize compressed response")
         for index, (row, member, hint) in enumerate(items(source, meta["path"], body), 1):
             seen += 1
             try:
