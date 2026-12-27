@@ -50,9 +50,25 @@ function timeline(families){
 }
 
 let data, selected, wanted, active=false;
+function scoreDetail(f,benchmark,records){
+  const result=f.independent;
+  const ref=records.find(r=>!r.historical && r.tier==='independent' &&
+    result?.record_ids.includes(r.record_id) && r.value===result.value && r.date===result.date);
+  const field=(label,value)=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`;
+  return `<h2>Behind this score</h2><p>Select a model to see where its result came from.</p>
+    <div class="spotlight"><div><strong>${esc(f.name+' '+f.version)}</strong><small>${esc(f.company)}</small></div>
+    <b>${score(result)}</b></div>
+    <dl>${field('Benchmark',benchmark.name)}${field('Metric',benchmark.metric.replaceAll('_',' '))}
+    ${ref?field('Source',ref.source)+field('Review status',ref.review_status):''}
+    ${result?.date?field('Evaluated',result.date.slice(0,10)):''}</dl>
+    ${ref?link(ref.url,'Open original source ↗'):'<p>Not enough evidence yet for this test.</p>'}
+    <a class="all-sources" href="#sources">All evidence ↓</a>`;
+}
+
 function sourceList(){
   const f=data.families.find(f=>f.id===selected);
   if(!f)return;
+  if($("#detail"))$("#detail").innerHTML=scoreDetail(f,data.domain.benchmark,data.sources[f.id]);
   const sources=data.sources[f.id].map(s=>`<div class="src">
     ${pill(s.tier,s.tier==='vendor'?'gold':'blue')}
     <span>${esc(s.title)} · ${esc(s.source)} ${s.historical?'(timeline history)':''}
@@ -95,7 +111,7 @@ function render(d){
       <span>${pill(f.evidence.records+' · '+f.evidence.label,f.evidence.label==='good'?'green':'gold')}
       <small>${f.evidence.sources} ${f.evidence.sources===1?'source':'sources'}</small></span>`);
     html+='<div class="grid">'+card('Which models scored best?',esc(b.name+' · '+b.metric+'. '+b.description+' '+(b.higher_is_better?'Higher':'Lower')+' is better.'),rank,insights.ranking)+
-      card('What the makers say, and what tests show',pill('Company report','gold')+' '+pill('Independent test','blue')+' Gap in percentage points.',pair,insights.gap)+
+      (families.some(f=>f.vendor)?card('What the makers say, and what tests show',pill('Company report','gold')+' '+pill('Independent test','blue')+' Gap in percentage points.',pair,insights.gap):'<section class="card" aria-live="polite" id="detail"></section>')+
       card('How have scores changed over time?',esc('Running independent best across family versions · '+b.name+' ('+(['proportion','percent'].includes(b.unit)?'%':b.unit)+')'),timeline(families),insights.timeline)+
       card('How much evidence is behind each result?','Featured model records, including other scorers.',evidence,'Record counts describe coverage, not reliability.')+'</div>';
   }
@@ -115,7 +131,7 @@ function render(d){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');
   if(b?.dataset.domain){wanted=b.dataset.domain;refresh();}
-  if(b?.dataset.id){selected=b.dataset.id;sourceList();$('#sources').scrollIntoView({block:'nearest'});}
+  if(b?.dataset.id){selected=b.dataset.id;sourceList();($('#detail')||$('#sources')).scrollIntoView({block:'nearest'});}
 });
 async function get(query=''){
   const r=await fetch('/api/dashboard'+query,{signal:AbortSignal.timeout(12000)});
