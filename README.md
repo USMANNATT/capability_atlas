@@ -1,6 +1,17 @@
 # City Pulse · Capability Atlas
 
-## Start the project after reopening Codespaces
+## Start the isolated live demo (no real API calls)
+
+```bash
+docker compose -p atlas-demo -f compose.demo.yml up -d --build
+```
+
+Open [Demo Grafana](http://localhost:33000) or the [synthetic app](http://localhost:38080).
+This builds the demo images locally from the `live-demo` target of
+[Dockerfile.worker](Dockerfile.worker). No separate “demo-image” download or
+real credentials are needed. [Demo guide: architecture, scaling, failure tests and reset](docs/live-demo.md).
+
+## Start the real project after reopening Codespaces
 
 **Upgrading from cron?** First use `crontab -e` to remove only the old
 minute-17 Atlas ingest line. Leave unrelated entries intact. Compose now schedules collection.
@@ -229,7 +240,7 @@ The app refreshes every 30 seconds. Last checked includes failures; last changed
 means a changed capture reached RabbitMQ, not that a claim was approved.
 Record counts are current unique database rows. See [monitoring](docs/monitoring.md).
 
-**Isolated viva demo** (separate volumes, synthetic responses, no live API calls):
+**Older source-schedule lab (atlas-viva, not the continuous live demo)** (separate volumes, synthetic responses, no live API calls):
 
 ```sh
 scripts/demo/stack --profile schedule-demo up -d --build --scale worker=4
