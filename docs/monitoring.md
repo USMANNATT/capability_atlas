@@ -12,7 +12,7 @@ A missing report means the job has not reported to this gateway.
 | Queues | Ready messages wait for workers. Unacknowledged ones have been delivered. Redelivery after interruption is normal. |
 | Ingestion and sources | Compare the most recently reported source results with time since each success. A job can fail after a successful fetch. |
 | Data and database | Distinguish exporter health from PostgreSQL availability. Check connections, volumes and failure stages. |
-| AI enrichment | Distinguish optional provider activity from verified output. Zero both routes indicates no request yet. The scheduler owns this helper. |
+| AI enrichment | Requests today and budget usage come from PostgreSQL and the configured cap. Cache hits and 503 errors count events since scheduler startup. Zero on both routes means no request yet. A zero count is not a provider health check. |
 | Viva board | Match purple annotation times to replica counts, duplicate deliveries, stored records and recovery. See [the lab guide](viva-guide.md). |
 
 ## At a glance
@@ -105,12 +105,12 @@ implicit. The last column identifies the board or diagnostic use.
 | worker_info | G | version | Replica identity | Worker selector |
 | batch_processing_seconds | H | — | Delivery through settlement, including backoff | Workers, At a glance |
 | ai_calls_total | C | model,status | Primary or fallback attempts and cached answers | AI |
-| ai_call_latency_seconds | H | — | Provider attempt duration | AI |
+| ai_call_latency_seconds | H | — | Provider attempt duration | Prometheus only |
 | ai_503_total | C | — | Provider unavailable responses | AI |
 | ai_cache_hits_total | C | — | Cached answers reused | AI |
 | ai_rejected_total | C | reason | Verification rejected a returned answer | AI |
 | ai_daily_calls_used, ai_daily_cap | G | — | Committed request budget used and configured limit | AI |
-| ai_circuit_breaker_open | G | — | Breaker state for latest helper instance | AI |
+| ai_circuit_breaker_open | G | — | Breaker state for latest helper instance | Grafana alert |
 | ai_active_model | G | model | Last selected route | AI |
 | active_websocket_connections | G | — | Active WebSocket handlers | Data and database |
 | websocket_messages_pushed_total | C | — | Refresh messages sent | Data and database |

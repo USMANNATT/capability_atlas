@@ -57,7 +57,7 @@
     {
       "id": 1,
       "type": "row",
-      "title": "Is the optional helper responding?",
+      "title": "How much has the AI helper been used?",
       "collapsed": false,
       "panels": [],
       "gridPos": {
@@ -69,9 +69,9 @@
     },
     {
       "id": 2,
-      "title": "Breaker open · 1 means paused",
+      "title": "Requests today",
       "type": "stat",
-      "description": "An open breaker pauses calls for the current run. Check provider errors, cache and the daily budget. Templates remain available.",
+      "description": "Requests recorded in PostgreSQL today. Zero means no budget has been used. Check provider errors, cache and the daily budget. Templates remain available.",
       "gridPos": {
         "x": 0,
         "y": 1,
@@ -81,8 +81,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(max(ai_circuit_breaker_open) >= 0) or vector(-1)",
-          "legendFormat": "Breaker open · 1 means paused",
+          "expr": "(max(ai_daily_calls_used) >= 0) or vector(-1)",
+          "legendFormat": "Requests today",
           "datasource": {
             "type": "prometheus",
             "uid": "prom"
@@ -113,29 +113,22 @@
           "values": false,
           "fields": ""
         },
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
-        "textMode": "auto",
-        "orientation": "auto"
+        "textMode": "value",
+        "orientation": "auto",
+        "justifyMode": "center"
       },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Metric unavailable",
+          "noValue": "No reading",
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
                 "value": null,
                 "color": "green"
-              },
-              {
-                "value": 0.5,
-                "color": "yellow"
-              },
-              {
-                "value": 1,
-                "color": "red"
               }
             ]
           },
@@ -153,16 +146,17 @@
                 }
               }
             }
-          ]
+          ],
+          "decimals": 0
         },
         "overrides": []
       }
     },
     {
       "id": 3,
-      "title": "503 responses per minute",
+      "title": "Service errors (503)",
       "type": "stat",
-      "description": "Provider unavailable. Inspect fallback use. Check provider errors, cache and the daily budget. Templates remain available.",
+      "description": "Provider unavailable responses since the claim scheduler started. Check provider errors, cache and the daily budget. Templates remain available.",
       "gridPos": {
         "x": 6,
         "y": 1,
@@ -172,8 +166,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(max(sum(rate(ai_503_total[1m]))*60) >= 0) or vector(-1)",
-          "legendFormat": "503 responses per minute",
+          "expr": "(max(ai_503_total) >= 0) or vector(-1)",
+          "legendFormat": "Service errors (503)",
           "datasource": {
             "type": "prometheus",
             "uid": "prom"
@@ -204,15 +198,16 @@
           "values": false,
           "fields": ""
         },
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
-        "textMode": "auto",
-        "orientation": "auto"
+        "textMode": "value",
+        "orientation": "auto",
+        "justifyMode": "center"
       },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "Metric unavailable",
+          "noValue": "No reading",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -221,11 +216,11 @@
                 "color": "green"
               },
               {
-                "value": 0.1,
+                "value": 1,
                 "color": "yellow"
               },
               {
-                "value": 1,
+                "value": 3,
                 "color": "red"
               }
             ]
@@ -244,16 +239,17 @@
                 }
               }
             }
-          ]
+          ],
+          "decimals": 0
         },
         "overrides": []
       }
     },
     {
       "id": 4,
-      "title": "Cache share · answers and calls",
+      "title": "Cache hits",
       "type": "stat",
-      "description": "Low reuse can increase spend. Zero when idle. Check provider errors, cache and the daily budget. Templates remain available.",
+      "description": "Answers reused since the claim scheduler started. Zero means no cached answers were served. Check provider errors, cache and the daily budget. Templates remain available.",
       "gridPos": {
         "x": 12,
         "y": 1,
@@ -263,8 +259,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(max(sum(rate(ai_cache_hits_total[1m])) / clamp_min(sum(rate(ai_calls_total[1m])),0.000001)) >= 0) or vector(-1)",
-          "legendFormat": "Cache share · answers and calls",
+          "expr": "(max(ai_cache_hits_total) >= 0) or vector(-1)",
+          "legendFormat": "Cache hits",
           "datasource": {
             "type": "prometheus",
             "uid": "prom"
@@ -295,15 +291,16 @@
           "values": false,
           "fields": ""
         },
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
-        "textMode": "auto",
-        "orientation": "auto"
+        "textMode": "value",
+        "orientation": "auto",
+        "justifyMode": "center"
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
-          "noValue": "Metric unavailable",
+          "unit": "short",
+          "noValue": "No reading",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -317,7 +314,6 @@
             "mode": "thresholds"
           },
           "min": 0,
-          "max": 1,
           "mappings": [
             {
               "type": "value",
@@ -328,7 +324,8 @@
                 }
               }
             }
-          ]
+          ],
+          "decimals": 0
         },
         "overrides": []
       }
@@ -347,7 +344,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(max(max(ai_daily_calls_used)/max(ai_daily_cap)) >= 0) or vector(-1)",
+          "expr": "(max(max(ai_daily_calls_used)/(max(ai_daily_cap) > 0)) >= 0) or vector(-1)",
           "legendFormat": "Daily limit used",
           "datasource": {
             "type": "prometheus",
@@ -379,15 +376,16 @@
           "values": false,
           "fields": ""
         },
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
-        "textMode": "auto",
-        "orientation": "auto"
+        "textMode": "value",
+        "orientation": "auto",
+        "justifyMode": "center"
       },
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit",
-          "noValue": "Metric unavailable",
+          "noValue": "No reading",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -420,7 +418,8 @@
                 }
               }
             }
-          ]
+          ],
+          "decimals": 0
         },
         "overrides": []
       }
@@ -429,11 +428,11 @@
       "id": 6,
       "title": "Requests and cache hits per minute",
       "type": "timeseries",
-      "description": "Check sustained retries or failures. Check provider errors, cache and the daily budget. Templates remain available.",
+      "description": "Check sustained retries or failures. A flat zero means no activity. Check provider errors, cache and the daily budget. Templates remain available.",
       "gridPos": {
         "x": 0,
         "y": 5,
-        "w": 12,
+        "w": 24,
         "h": 7
       },
       "targets": [
@@ -562,149 +561,6 @@
     },
     {
       "id": 7,
-      "title": "Response time · p95",
-      "type": "timeseries",
-      "description": "Above ten seconds approaches timeout. Check provider errors, cache and the daily budget. Templates remain available.",
-      "gridPos": {
-        "x": 12,
-        "y": 5,
-        "w": 12,
-        "h": 7
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "histogram_quantile(.95,sum by(le)(rate(ai_call_latency_seconds_bucket[1m])))",
-          "legendFormat": "p95",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prom"
-          },
-          "instant": false,
-          "range": true,
-          "format": "time_series"
-        }
-      ],
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prom"
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "noValue": "No recent AI calls",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "green"
-              },
-              {
-                "value": 5,
-                "color": "yellow"
-              },
-              {
-                "value": 10,
-                "color": "red"
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "min": 0,
-          "custom": {
-            "axisLabel": "Response time",
-            "lineWidth": 2,
-            "fillOpacity": 7,
-            "showPoints": "never",
-            "stacking": {
-              "mode": "none",
-              "group": "A"
-            },
-            "thresholdsStyle": {
-              "mode": "dashed"
-            }
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "worker-1"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#387AC7"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "worker-2"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#9367CE"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "worker-3"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#00A5AB"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "worker-4"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#C15C9F"
-                }
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": 8,
       "type": "row",
       "title": "Are the answers usable?",
       "collapsed": false,
@@ -717,7 +573,7 @@
       }
     },
     {
-      "id": 9,
+      "id": 8,
       "title": "Rejected answers per minute",
       "type": "timeseries",
       "description": "A rise indicates verification rejected output. Check provider errors, cache and the daily budget. Templates remain available.",
@@ -852,7 +708,7 @@
       }
     },
     {
-      "id": 10,
+      "id": 9,
       "title": "Last route · 1 means selected",
       "type": "timeseries",
       "description": "Both zero means no requests. Persistent fallback suggests primary issues. Check provider errors, cache and the daily budget. Templates remain available.",
@@ -987,7 +843,7 @@
       }
     },
     {
-      "id": 11,
+      "id": 10,
       "title": "Daily requests vs cap",
       "type": "timeseries",
       "description": "At the limit the helper skips requests. Check provider errors, cache and the daily budget. Templates remain available.",
