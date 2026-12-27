@@ -2,6 +2,7 @@
 import argparse
 import json
 import math
+import re
 from pathlib import Path
 import time
 from urllib.error import HTTPError
@@ -38,8 +39,10 @@ def main():
             failures.append(job+" "+target["lastError"])
     failures.extend("Missing "+name for name in required)
     workers = api("query",query="worker_info")["result"]
-    if (sorted(item["metric"]["worker"] for item in workers) !=
-            sorted(f"worker-{i+1}" for i in range(args.workers))):
+    # A stopped replica can leave gaps in Compose numbering.
+    online = {item["metric"].get("worker","") for item in workers}
+    if (len(workers) != args.workers or len(online) != args.workers or
+            any(not re.fullmatch(r"worker-[1-9][0-9]*", name) for name in online)):
         failures.append("Wrong worker labels or count")
     rules = [r for g in api("rules")["groups"] for r in g["rules"]]
     if len(rules)<9 or any(r["health"]!="ok" for r in rules):
@@ -80,7 +83,7 @@ def main():
                         rows = api("query_range",query=expr,start=end-(300 if glance else 900),end=end,step=5)["result"]
                     if path.stem == "workers":
                         names = {r["metric"].get("worker") for r in rows}
-                        if not {f"worker-{i+1}" for i in range(args.workers)} <= names:
+                        if not online <= names:
                             failures.append("Missing worker readings: "+name)
                     if glance:
                         samples = [r["value"] if "value" in r else r["values"][-1] for r in rows]

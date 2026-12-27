@@ -189,7 +189,18 @@ row("Where is the work?")
 qfilter='{job="queues",queue!~".*[.]dead"}'
 panel("Messages in the main queue",[(k,"sum(rabbitmq_queue_messages"+suffix+qfilter+")") for k,suffix in [("Ready","_ready"),("In progress","_unacked"),("Total","")]],"",note="Ready means waiting. In progress means delivered without an ACK.")
 panel("Broker messages per minute",[("Published",published),("Delivered",delivered),("Acknowledged",acked)],"",note="If acknowledgements lag deliveries, inspect stuck workers.")
-panel("Connected consumers","sum(rabbitmq_queue_consumers"+qfilter+")","Consumers",width=8,note="Should match the worker replica count.")
+row("Can the workers keep up?")
+ready = "rabbitmq_queue_messages_ready"+qfilter
+panel("Waiting batches · change in one minute",
+      "sum("+ready+") - sum("+ready+" offset 1m)","Change","signed",
+      note="Above zero means more batches are waiting than one minute ago. Below zero means the backlog is draining. Zero means no net change, not necessarily an empty queue.")
+panels[-1]["fieldConfig"]["defaults"]["custom"].update(axisLabel="Change in waiting batches",fillOpacity=25,axisCenteredZero=True)
+panel("Workers handling batches vs connected",
+      [("Handling a batch","sum(rabbitmq_queue_messages_unacked"+qfilter+")"),
+       ("Connected","sum(rabbitmq_queue_consumers"+qfilter+")")],"",
+      note="Each worker holds at most one delivery until acknowledgement. When both lines match above zero and waiting batches grow, all connected workers are occupied. Short deliveries can fall between scrapes.")
+row("What needs attention?")
+panel("Workers not connected","clamp_min(max(expected_workers) - sum(rabbitmq_queue_consumers"+qfilter+"), 0)","Below target",width=8,limits=(1,2),note="Difference between the configured worker target and connected consumers. A planned scale-down also increases this number.")
 panel("Dead-letter queue","pipeline:dead","Messages",width=8,limits=(1,2),note="Check failed batches if this grows.")
 panel("Redeliveries per minute",rate("rabbitmq_global_messages_redelivered_total")+" * 60","Redelivered",width=8,note="Expect a spike after a worker crash.")
 save()

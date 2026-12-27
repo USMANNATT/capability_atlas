@@ -9,7 +9,7 @@ A missing report means the job has not reported to this gateway.
 |---|---|
 | At a glance | Compare rates over a full minute. Published includes replays and dead-letter publications. Ready depth is the direct backlog measurement. Open Grafana Alerting for individual firing rules. |
 | Workers | Ready means idle and online; Busy means handling a delivery. Offline means no current reading from a replica seen within 15 minutes, including scale-down. Both bars count work since each replica started. |
-| Queues | Ready messages wait for workers. Unacknowledged ones have been delivered. Redelivery after interruption is normal. |
+| Queues | Ready messages wait for workers. Unacknowledged ones have been delivered. Positive one-minute change means backlog growth; negative means draining. Compare unacknowledged batches with connected consumers (prefetch one). Workers not connected measures the shortfall against the configured target, including planned stops. |
 | Ingestion and sources | Compare the most recently reported source results with time since each success. A job can fail after a successful fetch. |
 | Data and database | Distinguish exporter health from PostgreSQL availability. Check connections, database size, batch status and stored records. |
 | AI enrichment | Requests today and budget usage come from PostgreSQL and the configured cap. Cache hits and 503 errors count events since scheduler startup. A zero count is not a provider health check. |

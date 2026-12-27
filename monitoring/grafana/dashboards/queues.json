@@ -387,20 +387,180 @@
     },
     {
       "id": 4,
-      "title": "Connected consumers",
-      "type": "timeseries",
-      "description": "Should match the worker replica count. A sustained rise means workers are falling behind. Check consumers and database health.",
+      "type": "row",
+      "title": "Can the workers keep up?",
+      "collapsed": false,
+      "panels": [],
       "gridPos": {
         "x": 0,
         "y": 8,
-        "w": 8,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 5,
+      "title": "Waiting batches · change in one minute",
+      "type": "timeseries",
+      "description": "Above zero means more batches are waiting than one minute ago. Below zero means the backlog is draining. Zero means no net change, not necessarily an empty queue. A sustained rise means workers are falling behind. Check consumers and database health.",
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
         "h": 7
       },
       "targets": [
         {
           "refId": "A",
+          "expr": "sum(rabbitmq_queue_messages_ready{job=\"queues\",queue!~\".*[.]dead\"}) - sum(rabbitmq_queue_messages_ready{job=\"queues\",queue!~\".*[.]dead\"} offset 1m)",
+          "legendFormat": "Change",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prom"
+          },
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Waiting for activity",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "axisLabel": "Change in waiting batches",
+            "lineWidth": 2,
+            "fillOpacity": 25,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisCenteredZero": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker-1"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#387AC7"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker-2"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9367CE"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker-3"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00A5AB"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker-4"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#C15C9F"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "title": "Workers handling batches vs connected",
+      "type": "timeseries",
+      "description": "Each worker holds at most one delivery until acknowledgement. When both lines match above zero and waiting batches grow, all connected workers are occupied. Short deliveries can fall between scrapes. A sustained rise means workers are falling behind. Check consumers and database health.",
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rabbitmq_queue_messages_unacked{job=\"queues\",queue!~\".*[.]dead\"})",
+          "legendFormat": "Handling a batch",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prom"
+          },
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        },
+        {
+          "refId": "B",
           "expr": "sum(rabbitmq_queue_consumers{job=\"queues\",queue!~\".*[.]dead\"})",
-          "legendFormat": "Consumers",
+          "legendFormat": "Connected",
           "datasource": {
             "type": "prometheus",
             "uid": "prom"
@@ -443,7 +603,7 @@
           },
           "min": 0,
           "custom": {
-            "axisLabel": "Connected consumers",
+            "axisLabel": "Workers handling batches vs connected",
             "lineWidth": 2,
             "fillOpacity": 7,
             "showPoints": "never",
@@ -521,13 +681,169 @@
       }
     },
     {
-      "id": 5,
+      "id": 7,
+      "type": "row",
+      "title": "What needs attention?",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 8,
+      "title": "Workers not connected",
+      "type": "timeseries",
+      "description": "Difference between the configured worker target and connected consumers. A planned scale-down also increases this number. A sustained rise means workers are falling behind. Check consumers and database health.",
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "clamp_min(max(expected_workers) - sum(rabbitmq_queue_consumers{job=\"queues\",queue!~\".*[.]dead\"}), 0)",
+          "legendFormat": "Below target",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prom"
+          },
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Waiting for activity",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "yellow"
+              },
+              {
+                "value": 2,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "min": 0,
+          "custom": {
+            "axisLabel": "Workers not connected",
+            "lineWidth": 2,
+            "fillOpacity": 7,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker-1"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#387AC7"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker-2"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9367CE"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker-3"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00A5AB"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "worker-4"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#C15C9F"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 9,
       "title": "Dead-letter queue",
       "type": "timeseries",
       "description": "Check failed batches if this grows. A sustained rise means workers are falling behind. Check consumers and database health.",
       "gridPos": {
         "x": 8,
-        "y": 8,
+        "y": 17,
         "w": 8,
         "h": 7
       },
@@ -664,13 +980,13 @@
       }
     },
     {
-      "id": 6,
+      "id": 10,
       "title": "Redeliveries per minute",
       "type": "timeseries",
       "description": "Expect a spike after a worker crash. A sustained rise means workers are falling behind. Check consumers and database health.",
       "gridPos": {
         "x": 16,
-        "y": 8,
+        "y": 17,
         "w": 8,
         "h": 7
       },
