@@ -12,6 +12,23 @@ from atlas.workers.store import verified
 
 
 class DemoChecks(unittest.TestCase):
+    def test_burst_reserves_remaining_capacity(self):
+        with TemporaryDirectory() as tmp, patch.object(demo, "ROOT", Path(tmp)), \
+                patch.dict(os.environ, DEMO_MAX_BATCHES="100"), \
+                patch.object(demo.sys, "argv", ["demo","burst","10"]):
+            progress = Path(tmp)/"progress.json"
+            command = Path(tmp)/"command.json"
+            progress.write_text(json.dumps(dict(count=85, remaining=6)))
+            with self.assertRaisesRegex(SystemExit, "9 available"):
+                demo.main()
+            self.assertFalse(command.exists())
+            progress.write_text(json.dumps(dict(count=90)))
+            demo.main()
+            progress.write_text(json.dumps(dict(count=100)))
+            with self.assertRaisesRegex(SystemExit, "Demo limit"):
+                demo.main()
+            self.assertEqual(json.loads(command.read_text()), ["burst",10])
+
     def test_guard(self):
         demo.guard("generate")
         for k,v in dict(PGHOST="other", PGDATABASE="atlas", ATLAS_PROJECT="city-pulse",

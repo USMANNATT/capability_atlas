@@ -101,7 +101,7 @@ def cleanup(keep):
 def generate():
     interval = bounded("DEMO_INTERVAL",10,1,3600)
     maximum = bounded("DEMO_MAX_ROWS",80,4,500)
-    limit = bounded("DEMO_MAX_BATCHES",5000,1,20000)
+    limit = bounded("DEMO_MAX_BATCHES",6000,1,20000)
     keep = bounded("DEMO_KEEP",300,1,20000)
     burst = bounded("DEMO_BURST",1,1,100)
     invalid = bounded("DEMO_INVALID_PERCENT",0,0,100)
@@ -204,9 +204,19 @@ def main():
         n=int(sys.argv[2]) if len(sys.argv)>2 else 1
         if not 1<=n<=100 or (role!="burst" and n!=1):
             raise SystemExit("Only burst accepts a count (1..100)")
-        if (ROOT/"command.json").exists():
-            raise SystemExit("A command is already queued")
-        ingest.marker(ROOT/"command.json",[role,n])
+        progress = ROOT/"progress.json"
+        state = json.loads(progress.read_bytes()) if progress.exists() else {}
+        limit = bounded("DEMO_MAX_BATCHES",6000,1,20000)
+        available = limit - state.get("count",0) - state.get("remaining",0)
+        command = ROOT/"command.json"
+        if available < (1 if role=="duplicate" else n):
+            raise SystemExit(
+                f"Demo limit: {limit} batches; {max(0,available)} available after current work. "
+                "No new command accepted. Increase DEMO_MAX_BATCHES (max 20000) "
+                "and recreate only the demo generator to resume.")
+        if command.exists():
+            raise SystemExit("Another demo command is pending. Wait for it to start; no new command accepted.")
+        ingest.marker(command,[role,n])
     elif role=="worker":
         from atlas.workers import consumer
         consumer.main()
