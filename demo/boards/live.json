@@ -1507,52 +1507,77 @@
       "id": 21
     },
     {
-      "title": "Ready · waiting for a worker",
+      "title": "RabbitMQ delivery status",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
         "uid": "demo-prom"
       },
-      "description": "Messages waiting in the main queue. This includes any returned by disconnected workers.",
+      "description": "Waiting = ready in RabbitMQ. With workers = delivered but not acknowledged. Watch the third number before and after a crash: it goes up when RabbitMQ delivers an unfinished message again, including retries. It resets on broker restart or queue recreation.",
       "gridPos": {
         "x": 0,
         "y": 19,
-        "w": 8,
+        "w": 24,
         "h": 5
       },
       "options": {
-        "graphMode": "none",
+        "graphMode": "area",
         "colorMode": "value",
-        "textMode": "value",
+        "textMode": "value_and_name",
         "justifyMode": "center",
         "wideLayout": false,
         "reduceOptions": {
           "calcs": [
-            "last"
+            "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "orientation": "horizontal"
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "rabbitmq_queue_messages_ready{job=\"queues\",vhost=\"demo\",queue=\"synthetic.batches\"}",
-          "legendFormat": "Ready · waiting for a worker",
+          "expr": "sum(rabbitmq_queue_messages_ready{job=\"queues\",queue=\"synthetic.batches\"})",
+          "legendFormat": "Waiting for a worker",
           "datasource": {
             "type": "prometheus",
             "uid": "demo-prom"
           },
-          "instant": true,
-          "range": false,
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rabbitmq_queue_messages_unacked{job=\"queues\",queue=\"synthetic.batches\"})",
+          "legendFormat": "With workers (not acknowledged)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "demo-prom"
+          },
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(rabbitmq_queue_messages_redelivered_total{job=\"queues\",queue=\"synthetic.batches\"})",
+          "legendFormat": "Delivered again since reset",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "demo-prom"
+          },
+          "instant": false,
+          "range": true,
           "format": "time_series"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
+          "unit": "short",
           "min": 0,
-          "noValue": "No broker reading",
+          "noValue": "No reading",
           "color": {
             "mode": "thresholds"
           },
@@ -1566,14 +1591,6 @@
               {
                 "value": 0,
                 "color": "green"
-              },
-              {
-                "value": 5,
-                "color": "yellow"
-              },
-              {
-                "value": 30,
-                "color": "red"
               }
             ]
           },
@@ -1591,172 +1608,40 @@
           ],
           "decimals": 0
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          }
+        ]
       },
       "id": 22
-    },
-    {
-      "title": "Unacked · with workers",
-      "type": "stat",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "demo-prom"
-      },
-      "description": "Delivered but not acknowledged. A worker holds one message until processing finishes.",
-      "gridPos": {
-        "x": 8,
-        "y": 19,
-        "w": 8,
-        "h": 5
-      },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "textMode": "value",
-        "justifyMode": "center",
-        "wideLayout": false,
-        "reduceOptions": {
-          "calcs": [
-            "last"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "rabbitmq_queue_messages_unacked{job=\"queues\",vhost=\"demo\",queue=\"synthetic.batches\"}",
-          "legendFormat": "Unacked · with workers",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "demo-prom"
-          },
-          "instant": true,
-          "range": false,
-          "format": "time_series"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "min": 0,
-          "noValue": "No broker reading",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "gray"
-              },
-              {
-                "value": 0,
-                "color": "green"
-              }
-            ]
-          },
-          "mappings": [
-            {
-              "type": "special",
-              "options": {
-                "match": "null+nan",
-                "result": {
-                  "text": "—",
-                  "color": "gray"
-                }
-              }
-            }
-          ],
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "id": 23
-    },
-    {
-      "title": "Delivered again · total",
-      "type": "stat",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "demo-prom"
-      },
-      "description": "Each repeat delivery adds one, including retries. Compare before and after a crash. This counter can reset when the broker restarts or the queue is recreated.",
-      "gridPos": {
-        "x": 16,
-        "y": 19,
-        "w": 8,
-        "h": 5
-      },
-      "options": {
-        "graphMode": "none",
-        "colorMode": "value",
-        "textMode": "value",
-        "justifyMode": "center",
-        "wideLayout": false,
-        "reduceOptions": {
-          "calcs": [
-            "last"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "rabbitmq_queue_messages_redelivered_total{job=\"queues\",vhost=\"demo\",queue=\"synthetic.batches\"}",
-          "legendFormat": "Delivered again · total",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "demo-prom"
-          },
-          "instant": true,
-          "range": false,
-          "format": "time_series"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "min": 0,
-          "noValue": "No broker reading",
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "gray"
-              },
-              {
-                "value": 0,
-                "color": "green"
-              }
-            ]
-          },
-          "mappings": [
-            {
-              "type": "special",
-              "options": {
-                "match": "null+nan",
-                "result": {
-                  "text": "—",
-                  "color": "gray"
-                }
-              }
-            }
-          ],
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "id": 24
     },
     {
       "type": "row",

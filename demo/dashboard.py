@@ -78,23 +78,25 @@ for i,(title,q,unit) in enumerate([
     draw(title,q,i*4,4,unit,steps=[(.8,"yellow"),(.98,"red")] if i==3 else None)
 
 row("04   Fault tolerance")
-# Read the current broker gauges directly, independent of the chart time window.
-main_queue = '{job="queues",vhost="demo",queue="synthetic.batches"}'
-for i,(title,metric,note) in enumerate([
-    ("Ready · waiting for a worker","ready",
-     "Messages waiting in the main queue. This includes any returned by disconnected workers."),
-    ("Unacked · with workers","unacked",
-     "Delivered but not acknowledged. A worker holds one message until processing finishes."),
-    ("Delivered again · total","redelivered_total",
-     "Each repeat delivery adds one, including retries. Compare before and after a crash. This counter can reset when the broker restarts or the queue is recreated.")]):
-    draw(title,"rabbitmq_queue_messages_"+metric+main_queue,i*8,8,"none",
-         steps=[(5,"yellow"),(30,"red")] if i==0 else None,note=note)
-    item=panels[-1]
-    item["targets"][0].update(instant=True,range=False)
-    item["options"].update(graphMode="none",textMode="value")
-    item["fieldConfig"]["defaults"].update(decimals=0,noValue="No broker reading")
-    if i==2:
-        item["fieldConfig"]["defaults"]["color"]=dict(mode="fixed",fixedColor="blue")
+# One Grafana request, three separately labelled readings. Never invent a zero.
+draw("RabbitMQ delivery status", [
+    ("Waiting for a worker", waiting),
+    ("With workers (not acknowledged)", processing),
+    ("Delivered again since reset", "sum(rabbitmq_queue_messages_redelivered_total"+queue+")"),
+], 0, 24, "short", note=(
+    "Waiting = ready in RabbitMQ. With workers = delivered but not acknowledged. "
+    "Watch the third number before and after a crash: it goes up when RabbitMQ "
+    "delivers an unfinished message again, including retries. It resets on broker "
+    "restart or queue recreation."))
+delivery = panels[-1]
+delivery["options"].update(textMode="value_and_name", orientation="horizontal")
+delivery["options"]["reduceOptions"]["calcs"] = ["lastNotNull"]
+delivery["fieldConfig"]["defaults"].update(decimals=0)
+delivery["fieldConfig"]["overrides"] = [
+    dict(matcher=dict(id="byFrameRefID", options=ref),
+         properties=[dict(id="color", value=dict(mode="fixed", fixedColor=color))])
+    for ref,color in [("B","blue"),("C","yellow")]
+]
 
 row("05   Last five minutes")
 for i,(title,q,unit) in enumerate([
@@ -123,7 +125,8 @@ for i,(name,q,unit) in enumerate([
     draw(name,f"({q}) or {offline}",0 if not i else (i-1)%2*12,24 if not i else 12,unit,
          labels=labels,legend="{{worker}}",steps=warn if i==3 else None)
 for n,panel in enumerate(panels,1):
-    panel["id"]=n
+    # Keep existing chart links stable after merging the three delivery panels.
+    panel["id"]=n if n <= 22 else n+2
 board=dict(title="Capability Atlas — Live Demo",uid="atlas-live-demo",schemaVersion=39,
            time={"from":"now-5m","to":"now"},refresh="5s",editable=False,panels=panels)
 Path(__file__).with_name("boards").joinpath("live.json").write_text(json.dumps(board,indent=2,ensure_ascii=False)+"\n")
