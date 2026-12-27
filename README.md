@@ -2,20 +2,20 @@
 
 ## Start the project after reopening Codespaces
 
+**Upgrading from cron?** First use `crontab -e` to remove only the old
+minute-17 Atlas ingest line. Leave unrelated entries intact. Compose now schedules collection.
+
 Run this in the VS Code terminal from the project root, with `ATLAS_PASSWORD`,
 `PGPASSWORD` and a distinct `GF_SECURITY_ADMIN_PASSWORD` set in the root `.env` file.
 
 ```bash
-docker compose build ingest && docker compose up -d --build --wait && sudo service cron start
+docker compose build ingest && docker compose up -d --build --wait
 ```
 
-This starts RabbitMQ, PostgreSQL, four workers, the claim scheduler and
-the dashboard. **Workers begin processing queued batches immediately.**
-The command builds the collector for the existing [hourly cron job](#hourly-api-refresh).
-It runs at minute 17 of each hour while the Codespace is awake.
-
-Open **Ports → 8080 → Open in Browser**. Check the running containers
-with `docker compose ps` and the host scheduler with `sudo service cron status`.
+This starts the ingestion scheduler, broker, database, four workers, claim
+scheduler, dashboard and monitoring. **Live checks and queued work start immediately.**
+Open port 8080 for the app, 3000 for Grafana. Check `docker compose ps` and
+`docker compose logs -f ingestion-scheduler`. The Codespace must stay awake.
 
 ## Pipeline health
 
@@ -69,16 +69,8 @@ the folder name, for example `python -m atlas.workers.consumer`.
 
 Use a recent Docker Compose with optional raw env files (2.30+). Configure
 ATLAS_PASSWORD and PGPASSWORD in the root private .env as described below.
-The default stack starts the broker, database, workers, claim scheduler and
-dashboard. Workers consume queued data. To update an existing Codespace
-between hourly runs, update consumers first, then build the one-shot image.
-
-```sh
-docker compose up -d --no-deps --build --wait worker claim-scheduler dashboard
-docker compose build ingest
-```
-
-The existing cron job collects at minute 17. Opening the dashboard never
+Use the startup command above to rebuild both collector images and consumers.
+Workers apply pending SQL migrations automatically. Opening the dashboard never
 triggers ingestion. The claim scheduler checks
 for completed batches every 20 seconds and refreshes at least hourly.
 For host scheduling instead, stop claim-scheduler and use
@@ -158,7 +150,7 @@ WebSocket refresh. The offline tests alone can be run with
 
 ## Ingestion
 
-The Compose service runs once and exits. It has no worker, database, preview,
+The manual `ingest` service runs once and exits. The scheduler calls the same collector functions. It has no worker, database, preview,
 or normalization step. Workers handle transformations separately.
 
 ### Docker setup
@@ -167,7 +159,7 @@ Run from the repository root. Create an ignored .env file with
 `ATLAS_PASSWORD` set to a long random alphanumeric value (used in an AMQP
 URL). Keep this value stable for the initialized RabbitMQ volume. Optional
 settings are `GITHUB_TOKEN` for api.github.com only and `ATLAS_QUEUE`
-(default `atlas.batches`). No broker ports are published to the host.
+(default `atlas.batches`). Only the broker management UI is bound to host loopback (15672).
 
 Validate without fetching images using
 `docker compose --profile test config --quiet`. Initial provisioning below
@@ -182,43 +174,92 @@ docker compose up -d --wait rabbitmq
 docker compose run --rm --no-deps --pull never ingest
 ```
 
-### Hourly API refresh
+### Automatic source schedules
 
-[The user crontab fragment](cron/atlas-ingest.crontab) schedules one
-batch at minute 17 of every hour in the cron host's time zone. This keeps
-HN and GitHub reasonably current with 24 scheduled runs per day. Each
-fresh batch also captures Aider and Epoch and scans the CSV inbox.
+```mermaid
+flowchart LR
+  A[APIs and CSV inbox] --> S[Compose ingestion scheduler]
+  S --> I[Collector]
+  I --> R[Raw staging and manifests]
+  R -->|confirmed publication| Q[RabbitMQ]
+  Q --> W[Workers]
+  R -->|read only| W
+  W --> P[(PostgreSQL)]
+  P --> C[Claim scheduler]
+  C --> P
+  P --> D[Dashboard]
+  S -->|status files| D
+  S -->|status files| E[State exporter]
+  P --> E --> M[Prometheus] --> G[Grafana]
+```
 
-1. Complete Docker setup first. Keep RabbitMQ running and use a host with
-   an active cron daemon. The cron account needs Docker access and read
-   access to the checkout and its .env file.
-2. From the checkout, run `pwd -P` and `command -v docker`. Check the two
-   absolute paths in the fragment against those results. Keep credentials
-   in .env so they stay out of the crontab.
-3. When ready to enable scheduling, use `crontab -e` as that account and
-   append the single schedule line with the host paths adjusted. Preserve
-   existing entries. This is a user crontab, so omit a username field.
-4. Check `crontab -l` for one copy. Monitor cron output via host mail or
-   logging and look for new confirmed.json files under data/staging.
-   To disable scheduling, remove only that line with `crontab -e`.
+| Source selector | Interval | Default seconds |
+|---|---:|---:|
+| inbox | 5 min | 300 |
+| hn, github | 10 min each | 600 |
+| huggingface | 30 min | 1800 |
+| stackexchange | 1 hour | 3600 |
+| arxiv, swebench, aider | 6 hours each | 21600 |
+| epoch | 24 hours | 86400 |
 
-The job uses the local image, skips dependency startup and removes the
-one-shot container on exit. A busy staging lock fails the overlapping run.
-A pending batch takes priority over fresh API calls at the next tick.
+Each enabled source checks on startup (subject to provider cooldown), then waits
+its own interval after completion. Override [defaults](config/sources.yaml) in
+`.env`, e.g. `ATLAS_INTERVAL_HN=900`, or use 0 to disable automatic checks.
+See [.env.example](.env.example). Recreate the scheduler after changes.
+No Docker socket or host scheduler is needed. Do not run the old cron job in parallel.
+
+```sh
+docker compose up -d --build ingestion-scheduler
+docker compose run --rm ingest python -m atlas.ingestion.ingest --source huggingface
+docker compose run --rm ingest   # legacy mixed batch: original feeds + inbox
+```
+
+- [Hub models](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api):
+  trending coder models, creation date, license and adoption signals, not scores.
+  Optional `HF_TOKEN`; [limits](https://huggingface.co/docs/hub/en/rate-limits) depend on account and IP.
+- [Stack Overflow search](https://api.stackexchange.com/docs/search): recent questions matching
+  any configured tag. Optional `STACK_EXCHANGE_KEY`. Respect [backoff](https://api.stackexchange.com/docs/throttle),
+  a 60-second minimum and a conservative 24-hour pause on zero quota.
+- [arXiv Atom search](https://info.arxiv.org/help/api/user-manual.html): one public request,
+  no key, at least four seconds apart on shared staging per [usage policy](https://info.arxiv.org/help/api/tou.html).
+  Coordinate any other clients sharing the same IP. Authors and abstracts are independent
+  references, not verified results. None of these three feeds creates assessments.
+
+The app refreshes every 30 seconds. Last checked includes failures; last changed
+means a changed capture reached RabbitMQ, not that a claim was approved.
+Record counts are current unique database rows. See [monitoring](docs/monitoring.md).
+
+**Isolated viva demo** (separate volumes, synthetic responses, no live API calls):
+
+```sh
+scripts/demo/stack --profile schedule-demo up -d --build --scale worker=4
+scripts/demo/stack --profile schedule-demo logs -f ingestion-scheduler
+# Simulate a provider failure; repeat without ATLAS_DEMO_FAIL to recover:
+ATLAS_DEMO_FAIL=stackexchange scripts/demo/stack --profile schedule-demo up -d --no-deps ingestion-scheduler
+scripts/demo/stack --profile schedule-demo up -d --no-deps ingestion-scheduler
+python3 scripts/check_monitoring.py --url http://localhost:19090
+scripts/demo/stack --profile schedule-demo stop
+```
+
+Open app 18080 and Grafana 13000. Hub, Stack Overflow and arXiv alternate
+new and repeated fixtures every 60, 90 and 120 seconds respectively. For queue
+recovery use `scripts/demo/stack stop worker`, wait for a changed capture,
+then `scripts/demo/stack start worker`. Run `sh scripts/test_postgres.sh` for
+the isolated parser, scheduler, broker and database suite.
 
 ### Inputs and storage
 
-Each fresh batch requests 20 SWE-bench stories by date from HN Algolia,
+Across separate checks the original sources request 20 SWE-bench stories by date from HN Algolia,
 Firebase topstories and its first three items, 20 llm-agent repositories
 sorted by stars, the GitHub SWE-bench verified directory, Aider's raw
 polyglot leaderboard, and Epoch's benchmark_data.zip. Limits and URLs
-live in atlas/ingestion/ingest.py. The same hourly batch also requests up to
+live in atlas/ingestion/ingest.py. HN and GitHub also request up to
 10 Hacker News stories and 10 recently updated GitHub repositories per field
 for web development, game development and math reasoning. Edit
 [discovery.yaml](config/discovery.yaml) to tune these searches. The six requests
-use the existing HTTP failure policy and share one batch message. Update workers
+use the existing HTTP failure policy and are grouped by provider. Update workers
 before rebuilding the scheduled collector so the new filenames are recognized.
-Only Firebase routing IDs are parsed. HTTP bodies
+Collectors inspect routing IDs, provider control fields and change fingerprints. HTTP bodies
 are saved without content decoding, including the unopened ZIP. The client
 requests identity encoding. Each GET has 5 s connect and 60 s read inactivity
 timeouts. There is no pagination, redirect following or immediate retry.
@@ -249,7 +290,17 @@ The scan reads historical manifests each run.
 
 ### Failure and replay
 
-Overlapping runs fail the nonblocking lock. HTTP status other than 200
+A scheduler lock and per-source locks prevent overlapping runs on shared staging.
+Independent loops back off exponentially from 10 seconds, bounded by the interval
+and 2,560 seconds, with provider pauses taking priority. SIGTERM stops new checks
+and lets active checks finish within the Compose grace period. Persistent state
+in data/staging/.schedule tracks pending publications and previous fingerprints.
+Identical checks publish nothing. The daily retention pass deletes only marked,
+unpublished unchanged copies after ATLAS_UNCHANGED_DAYS (7; 0 disables).
+Published, pending and failed batches are retained for replay; plan disk capacity.
+Workers compare normalized content hashes and enforce unique source IDs.
+
+For the manual one-shot collector: HTTP status other than 200
 retains the body and http-error.json. Collection failures exit nonzero
 without publishing. Directories without a manifest are incomplete and
 retained for diagnosis. The next invocation starts fresh in a new directory.

@@ -47,6 +47,12 @@ def main():
     for q in ("pipeline_state_up","pg_up"):
         if not any(float(t["value"][1])==1 for t in api("query",query=q)["result"]):
             failures.append(q+" is down")
+    sources = {"inbox","hn","github","huggingface","stackexchange","arxiv","swebench","aider","epoch"}
+    for metric in ("source_health","source_interval_seconds","source_records_fetched",
+                   "source_records_inserted","source_records_skipped"):
+        actual = {r["metric"]["source"] for r in api("query",query=metric)["result"]}
+        if sources - actual:
+            failures.append(f"{metric} missing {sorted(sources-actual)}")
     end = int(time.time())
     count = 0
     files = sorted(BOARDS.glob("*.json"))

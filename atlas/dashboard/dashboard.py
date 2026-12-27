@@ -1,5 +1,7 @@
 """Read-only claims dashboard and change notifications."""
 import asyncio
+import time
+from atlas.common import SOURCE_COUNTS, source_states, source_health
 from datetime import datetime
 import json
 from pathlib import Path
@@ -106,7 +108,14 @@ def snapshot(db):
         domains = {name:[] for name in DOMAINS}
         for card in cards.values():
             domains[card["domain"]].append(card)
-        return dict(domains=domains, community=community, families={k:v["company"] for k,v in FAMILIES.items()},
+        counts = dict(db.execute(SOURCE_COUNTS).fetchall())
+        sources = [dict(item,records=counts.get(item["source"],0),health=source_health(item,time.time()))
+                   for item in source_states()]
+        references = cur.execute("""
+            SELECT DISTINCT ON (source) source,title,source_url,published_at,details
+            FROM records WHERE source IN ('stackexchange','huggingface','arxiv')
+            ORDER BY source,collected_at DESC,published_at DESC NULLS LAST,record_id DESC""").fetchall()
+        return dict(sources=sources,references=references,domains=domains, community=community, families={k:v["company"] for k,v in FAMILIES.items()},
                     minimum=REG["min_evidence"],trending=trending, last_run=run)
 
 

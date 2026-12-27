@@ -48,3 +48,14 @@ dialog>.bar{position:sticky;top:0;background:white}
 .story a{text-underline-offset:3px;font-weight:550}
 summary{cursor:pointer;color:var(--teal);font-weight:600}
 #topics{margin-top:1rem}
+.sources{margin:2rem 0 4rem}
+.table-scroll{overflow-x:auto;margin:1rem 0 2rem;border:1px solid var(--line);border-radius:14px;background:white}
+.sources table{width:100%;border-collapse:collapse;font-size:.91rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sources th,.sources td{text-align:left;padding:.8rem 1rem;border-bottom:1px solid var(--line)}
+.sources thead{background:#e6efed;color:var(--soft)}
+.sources small{display:block;font-weight:400;text-transform:capitalize}
+.signal{display:inline-block;background:#edf0f2;color:#475967;padding:.18rem .55rem;border-radius:6px;font-weight:600}
+.signal.healthy{color:#04614d;background:#ddf5ed}
+.signal.failed{color:#982636;background:#ffeaec}
+.signal.delayed{color:#825500;background:#fff2c8}
+#references{display:grid;gap:.9rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}

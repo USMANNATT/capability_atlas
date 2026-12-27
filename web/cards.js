@@ -118,7 +118,47 @@ function feed(source, title) {
   return column;
 }
 
+function renderSources() {
+  const timestamp = n => n ? new Date(n*1000).toLocaleString(undefined,
+    {month:'short', day:'numeric',hour:'2-digit',minute:'2-digit'}) : '—';
+  const names = new Map();
+  const rows = data.sources.map(item => {
+    names.set(item.source,item.label);
+    const row = el('tr');
+    const name = el('th',item.label);
+    name.scope = 'row';
+    name.append(el('small', words(item.tier)+(item.demo && item.interval?' · Demo':'')));
+    const status = el('td');
+    const label = item.status === 'running' && item.health !== 'delayed' ? 'Checking' :
+      ({healthy:'Healthy',waiting:'No run yet',disabled:'Off',failed:'Failed',delayed:'Delayed'})[item.health];
+    status.append(el('span',label,'signal '+item.health));
+    row.append(name,status,el('td',item.records.toLocaleString()),
+      el('td',timestamp(item.checked)),el('td',timestamp(item.changed)),
+      el('td',timestamp(item.due)));
+    return row;
+  });
+  byId('source-rows').replaceChildren(...rows);
+  const references = data.references.map(item => {
+    const block = el('article');
+    const d = item.details;
+    const link = el('a',item.title);
+    if (/^https?:\/\//i.test(item.source_url)) {
+      link.href=item.source_url;
+      link.target='_blank';
+      link.rel='noopener noreferrer';
+    }
+    const info = item.source==='arxiv' ? d.authors.join(', ') :
+      item.source==='huggingface' ? (d.downloads ?? 'Unknown')+' downloads · '+(d.likes ?? 'Unknown')+' likes' :
+      d.score+' score · '+d.views+' views';
+    block.append(el('p',names.get(item.source),'eyebrow'),link,el('p',info,'muted'));
+    return block;
+  });
+  byId('references').replaceChildren(...references);
+  if (!references.length) byId('references').append(el('p','Waiting for the first records.'));
+}
+
 function render() {
+  renderSources();
   const label = labels[selected] || words(selected);
   byId('domains').replaceChildren(...Object.keys(data.domains).map(d=>{
     const b=button(labels[d] || words(d),()=>{selected=d;render();byId('domains').querySelector('[aria-pressed=true]').focus()});
@@ -171,6 +211,7 @@ function subscribe() {
   ws.onclose=()=>setTimeout(subscribe,3000);
 }
 refresh();
+setInterval(refresh,30000);
 subscribe();
 
 const health = new URL(location.href);

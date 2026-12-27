@@ -1,5 +1,7 @@
 """Internal read-only state exporter and local Grafana notification log."""
 import os
+import time
+from atlas.common import source_health, source_states
 from aiohttp import web
 from prometheus_client import CollectorRegistry, Gauge, generate_latest, CONTENT_TYPE_LATEST
 import psycopg
@@ -17,6 +19,17 @@ async def scrape(request):
     def gauge(key, labels=()):
         return Gauge(key,key.replace("_"," "),labels,registry=reg)
     gauge("expected_workers").set(int(os.getenv("EXPECTED_WORKERS","4")))
+    states = list(source_states())
+    for key in ("success","changed","checked","due","interval","duration","runs_ok","runs_failed","unchanged"):
+        suffix = "_seconds" if key in ("duration","interval") else (
+            "_timestamp_seconds" if key in ("success","changed","checked","due") else "")
+        metric = gauge("source_"+key+suffix,["source"])
+        for item in states:
+            metric.labels(item["source"]).set(item[key] or 0)
+    health = gauge("source_health",["source"])
+    codes = {"disabled":-1,"waiting":0,"healthy":1,"delayed":2,"failed":3}
+    for item in states:
+        health.labels(item["source"]).set(codes[source_health(item,time.time())])
     up = gauge("pipeline_state_up")
     try:
         async with await psycopg.AsyncConnection.connect(connect_timeout=2,
@@ -34,6 +47,17 @@ async def scrape(request):
                 FROM batches WHERE status='pending'""")).fetchone()
             gauge("oldest_pending_batch_age_seconds").set(row[0])
             gauge("ai_daily_calls_used").set(row[1])
+            totals = [gauge("source_records_"+field,["source"])
+                      for field in ("fetched","inserted","updated","skipped")]
+            for metric in totals:
+                for item in states:
+                    metric.labels(item["source"])
+            async for source,*values in await db.execute("""
+                    SELECT source,sum(fetched),sum(inserted),sum(updated),sum(skipped)
+                    FROM batch_counts JOIN batches USING(batch_id)
+                    WHERE source <> 'mixed' GROUP BY source"""):
+                for metric,value in zip(totals,values):
+                    metric.labels(source).set(value)
             up.set(1)
     except psycopg.Error:
         pass

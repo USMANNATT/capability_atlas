@@ -10,7 +10,7 @@ alerts = [
     ("DeadLetterGrowing","delta(pipeline:dead[2m])","gt",0,"0s","Dead letters increased","Inspect failed batches before replay."),
     ("HighFailureRate","pipeline:error_ratio","gt",.1,"10s","Over 10% of attempts failed","Inspect processing errors by stage."),
     ("HighBatchLatency","max(worker:batch_p95_seconds)","gt",30,"30s","Slowest p95 exceeds 30 seconds","Check database load and batch sizes."),
-    ("IngestionStale","time() - (max(ingestion_last_success_timestamp_seconds) or max(process_start_time_seconds{job=\"pushgateway\"}))","gt",7200,"1m","No collection success for two hours","Check cron and the last job log."),
+    ("IngestionStale","time() - (max(ingestion_last_success_timestamp_seconds) or max(process_start_time_seconds{job=\"pushgateway\"}))","gt",7200,"1m","No collection success for two hours","Check ingestion-scheduler logs and per-source status."),
     ("AggregationStale","time() - (max(aggregation_last_success_timestamp_seconds) or max(process_start_time_seconds{job=\"pushgateway\"}))","gt",7200,"1m","Claims have not refreshed for two hours","Check claim scheduler logs."),
     ("DatabaseDown",'min(pg_up) or vector(0)',"lt",1,"10s","PostgreSQL is unavailable","Check postgres and exporter health."),
     ("AICircuitBreakerOpen","max(ai_circuit_breaker_open)","gt",0,"0s","AI requests paused","Check provider availability and request limits."),
@@ -146,6 +146,10 @@ def save():
             variables.append(dict(name=var,label=var.title(),type="query",datasource=ds,
                 query='label_values({__name__=~"'+metric+'"}, '+var+')',includeAll=True,allValue=".*",
                 multi=True,refresh=1,current={"text":"All","value":"$__all"}))
+    if board == "ingestion":
+        for variable in variables:
+            if variable["name"]=="source":
+                variable["query"]="label_values(source_health, source)"
     d=dict(uid="atlas-"+board,title=boards[board],tags=["Capability Atlas"],schemaVersion=39,
         timezone="browser",editable=False,refresh="5s",time={"from":"now-15m","to":"now"},
         links=[dict(type="link",title=v,url="/d/atlas-"+k,keepTime=True) for k,v in boards.items() if k!=board and k!="glance"],
@@ -232,20 +236,55 @@ panel("Redeliveries per minute",rate("rabbitmq_global_messages_redelivered_total
 panel("Waiting queue growth per second","queue:backlog_growth","Net change","signed",width=24,note="Positive values indicate a growing backlog.")
 save()
 
+def expected_scale(online):
+    # Read the configured replica count into the scale maximum without drawing a second stat.
+    online["targets"].append(dict(online["targets"][0],refId="B",expr="max(expected_workers) or vector(0)",
+                                  instant=True,range=False,legendFormat="Expected"))
+    online["transformations"]=[dict(id="configFromData",options=dict(configRefId="B",
+        mappings=[dict(fieldName="Expected",handlerKey="max",reducerId="lastNotNull")]))]
+    online["fieldConfig"]["defaults"]["thresholds"]["mode"]="percentage"
+
+
 start("ingestion")
-row("When did each source last succeed?")
-panel("Time since successful fetch","time()-fetch_last_success_timestamp_seconds"+s,"{{source}}","s","table",12,(3600,7200),"Red means two hours without success.")
-panel("Last attempt failed · 1 means failure","1-fetch_success"+s,"{{source}}","short","bargauge",12,(.5,1),"A failure can block publication of the batch.")
+row("Is the pipeline keeping up?")
+tile("Workers online","pipeline:workers",width=6,limits=(100,1),note="Compare this with the configured worker count.")
+expected_scale(panels[-1])
+tile("Batches waiting","max(pipeline:ready) or vector(0)",limits=(10,20),note="A growing queue means processing is behind.")
+tile("Last aggregation · age",agg,"s",(3600,7200),note="A long delay means dashboard claims may be stale.")
+tile("Failed sources",'count(source_health == 3) or vector(0)',limits=(.5,1),note="Look at the source status below to identify the failure.")
+row("Which sources need attention?")
+panel("Current status","source_health"+s,"{{source}}",kind="stat",width=24,height=5,
+      note="A source is delayed when overdue by more than one minute or waiting for a provider pause.")
+status = panels[-1]
+status["options"].update(colorMode="value",textMode="value_and_name",justifyMode="center")
+status["fieldConfig"]["defaults"]["mappings"]=[dict(type="value",options={
+    str(code):dict(text=text,color=color) for code,text,color in [
+        (-1,"Off","gray"),(0,"No run yet","gray"),(1,"Healthy","green"),
+        (2,"Delayed","yellow"),(3,"Failed","red")]})]
+for title,metric,sign in [("Time since last success","success",-1),("Next check in","due",1)]:
+    q="source_"+metric+"_timestamp_seconds"+s
+    expr="clamp_min(("+q+" - time()) * "+str(sign)+",0) and ("+q+" > 0)"
+    panel(title,expr,"{{source}}","s","bargauge",12,note="Times follow each source's own interval. Disabled or unreported sources have no timer.",empty="No scheduled run yet")
+row("How many checks ran?")
+panel("Successful checks","source_runs_ok"+s,"{{source}}",note="Includes unchanged checks. Flat lines beyond the interval warrant investigation.")
+panel("Failed checks","source_runs_failed"+s,"{{source}}",note="Repeated failures indicate a provider, storage or broker issue.")
+panel("Check duration","source_duration_seconds"+s,"{{source}}","s",note="The latest attempt includes staging and publication. Watch for a sustained rise.")
+panel("Checks with no changes","source_unchanged"+s,"{{source}}",note="These successful polls did not need a new queue message.")
+row("What happened to the records?")
+for key,title in [("fetched","Records read"),("inserted","New records stored"),
+                  ("updated","Changed records stored"),("skipped","Duplicates, older or unchanged rows skipped")]:
+    panel(title,"source_records_"+key+s,"{{source}}",note="Cumulative counts from completed per-source batches. Identical captures are skipped before parsing.")
+row("What did the providers return?")
 panel("Fetch time per source","fetch_duration_seconds"+s,"{{source}}","s",note="Rising fetch times can indicate upstream throttling.")
 panel("Bytes downloaded per source","bytes_fetched"+s,"{{source}}","bytes",note="A sudden drop could signal a partial response.")
 row("Did collection reach the queue?")
-tile("Batches published · last run","batches_published",width=6,note="Normally one. Check last run success if zero.")
+tile("Batches published · last run","batches_published",width=6,note="Zero is normal for a successful unchanged check.")
 tile("Last collection succeeded","ingestion_last_run_success","bool",(.99,.5),6,"False means the collector failed.")
 tile("Pending retries",'pipeline_batches{status="pending"}',limits=(1,5),note="Pending counts database retries only.")
 tile("Oldest pending retry","oldest_pending_batch_age_seconds","s",(300,600),note="Check delivery retries above ten minutes.")
-panel("Participating sources · batches published","source_batches_published"+s,"{{source}}",kind="bargauge",width=12,note="One message covers all sources. Do not add these counts. Zero indicates publication failed.")
+panel("Participating sources · batches published","source_batches_published"+s,"{{source}}",kind="bargauge",width=12,note="A changed source publishes one message. Unchanged polls publish none.")
 panel("Aggregation succeeded · 1 means yes","aggregation_last_run_success","Success",width=12,limits=(.99,.5),note="Zero means the latest claims rebuild failed.")
-panel("Job durations",[("Ingestion","ingestion_duration_seconds"),("Aggregation","aggregation_duration_seconds")],"","s",width=24,note="Watch for jobs approaching the hourly interval.")
+panel("Job durations",[("Ingestion","ingestion_duration_seconds"),("Aggregation","aggregation_duration_seconds")],"","s",width=24,note="Compare durations with configured job intervals.")
 save()
 
 start("data")
@@ -320,12 +359,7 @@ glance_stat("Pipeline is up", health,
 online = glance_stat("Workers online", 'sum(up{job="workers"})',
     "Workers answering the latest checks. Yellow means fewer than expected. Red means none are reachable.",
     [(None,"red"),(1,"yellow"),(100,"green")])
-# Read the configured replica count into the scale maximum without drawing a second stat.
-online["targets"].append(dict(online["targets"][0],refId="B",expr="max(expected_workers) or vector(0)",
-                              instant=True,range=False,legendFormat="Expected"))
-online["transformations"]=[dict(id="configFromData",options=dict(configRefId="B",
-    mappings=[dict(fieldName="Expected",handlerKey="max",reducerId="lastNotNull")]))]
-online["fieldConfig"]["defaults"]["thresholds"]["mode"]="percentage"
+expected_scale(online)
 neutral = {"0":dict(text="0",color="gray")}
 glance_stat("Batches waiting","max(pipeline:ready)",
     "Messages ready for a worker. Over 20 for two minutes triggers a backlog alert. A gray zero can also mean missing queue data.",

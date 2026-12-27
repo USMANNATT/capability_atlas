@@ -22,12 +22,24 @@
 <div id="waiting"></div>
 </section>
 <aside>
-<div class="eyebrow">Community activity · Hourly searches</div>
+<div class="eyebrow">Community activity</div>
 <h2 id="activity"></h2>
 <p class="muted">These links help you explore the field. They don’t count toward model results.</p>
 <div id="feeds"></div>
 <details><summary>Popular topics across all fields</summary><div id="topics"></div></details>
 </aside>
+<section class="sources" aria-labelledby="source-title">
+<div class="eyebrow">Collection · Refreshes every 30 seconds</div>
+<h2 id="source-title">Where the data comes from</h2>
+<p class="muted">Times use your local time zone. Records are unique items stored by workers. A successful check may find nothing new.</p>
+<div class="table-scroll"><table>
+<thead><tr><th>Source</th><th>Status</th><th>Records</th><th>Last checked</th><th>Last changed</th><th>Next check</th></tr></thead>
+<tbody id="source-rows"></tbody>
+</table></div>
+<h3>Recent models, questions and papers</h3>
+<p class="muted">Downloads, likes and votes show community interest. Research papers are independent references. None of these items count as verified benchmark results.</p>
+<div id="references"></div>
+</section>
 </main>
 <dialog id="drawer"><div class="bar"><strong>Evidence</strong><form method="dialog"><button aria-label="Close evidence">Close ×</button></form></div>
 <div id="sources"></div></dialog>

@@ -474,7 +474,7 @@
           "execErrState": "Error",
           "annotations": {
             "summary": "No collection success for two hours",
-            "description": "Check cron and the last job log."
+            "description": "Check ingestion-scheduler logs and per-source status."
           },
           "labels": {
             "severity": "critical"

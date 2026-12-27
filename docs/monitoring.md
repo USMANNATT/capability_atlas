@@ -166,3 +166,21 @@ Reference configuration: [Prometheus discovery](https://prometheus.io/docs/prome
 [Pushgateway](https://github.com/prometheus/pushgateway),
 [Postgres exporter](https://github.com/prometheus-community/postgres_exporter)
 and [cAdvisor](https://github.com/google/cadvisor).
+
+## Automatic source checks
+
+In **Ingestion and sources**, select a feed or keep All. The state exporter
+reads atomic reports from shared staging and committed worker counts from
+PostgreSQL. The application refreshes the same health view every 30 seconds.
+
+| Signal | Prometheus metrics | Meaning |
+|---|---|---|
+| Status | `source_health` | Gray: off (−1) or never run (0); green: healthy (1); yellow: overdue by over 60s or in backoff (2); red: failed (3). |
+| Timing | `source_success_timestamp_seconds`, `source_due_timestamp_seconds`, `source_checked_timestamp_seconds`, `source_changed_timestamp_seconds` | Last success, next check, latest attempt and last changed publication. Zero means unknown. |
+| Checks | `source_runs_ok`, `source_runs_failed`, `source_unchanged`, `source_duration_seconds`, `source_interval_seconds` | Persisted totals and latest duration/interval; unchanged includes empty inbox scans. |
+| Records | `source_records_fetched`, `source_records_inserted`, `source_records_updated`, `source_records_skipped` | Cumulative rows read and writes/skips for completed single-source batches since migration 003. Unchanged captures do not reach the parser. Invalid rows are processing errors, not duplicate skips. |
+| Downstream | `pipeline:ready`, `pipeline:workers`, `aggregation_last_success_timestamp_seconds` | Waiting messages, workers online and last successful claims refresh. |
+
+A recent global success can hide a failing provider. Check the individual
+status and next scheduled time before replaying anything. Legacy mixed batches
+are reflected in database totals but not attributed to individual scheduled runs.
