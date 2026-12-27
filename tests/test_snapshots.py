@@ -97,3 +97,24 @@ def test_snapshot_api_and_changes(monkeypatch):
                 assert set("domains domain tiles families insights summary trending sources includes_demo_data generated_at".split())<=r.keys()
                 assert (await client.get("/api/dashboard?domain=missing")).status==404
         asyncio.run(verify())
+
+
+def test_archive_primary_requires_digest_and_exact_row(tmp_path,monkeypatch):
+    import zipfile
+    monkeypatch.setattr(s,"DATA",tmp_path)
+    key="1"*32
+    folder=tmp_path/"staging"/key
+    folder.mkdir(parents=True)
+    path=folder/"benchmark_data.zip"
+    member="mystery_game_puzzles.csv"
+    with zipfile.ZipFile(path,"w") as z:
+        z.writestr(member,"id,mean_score,Best score (across scorers)\na,0.42,0.98\nb,0.51,0.99\n")
+    row=dict(item(1,.98),source="epoch",source_id=member+":a",domain=None,batch_id=key,
+             details=dict(member=member,metric="Best score (across scorers)"),checksum=s.digest(path.read_bytes()))
+    bad=dict(row,checksum="wrong")
+    missing=dict(row,source_id=member+":other")
+    s.enrich([row,bad,missing])
+    assert row["primary"]==.42 and row["domain"]=="game_development"
+    for r in (bad,missing):
+        assert "primary" not in r
+        assert s.family_result("GPT","4",[r],s.FIELDS["game_development"],claims.measure)[0]["independent"] is None

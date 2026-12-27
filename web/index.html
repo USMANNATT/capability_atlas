@@ -1,46 +1,19 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Capability Atlas · Evidence by domain</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capability Atlas · Model evaluations</title>
 <link rel="stylesheet" href="/assets/styles.css">
 <script defer src="/assets/cards.js"></script>
 </head>
 <body>
-<header><div class="wrap bar"><strong><span class="symbol">◈</span> Capability Atlas</strong>
-<a id="health" style="color:white" href="http://localhost:3000/">Pipeline health</a>
-<span id="fresh" role="status">Connecting…</span></div></header>
-<main class="wrap">
-<p class="eyebrow">Field explorer</p>
+<main>
+<header><a id="health" target="_blank" rel="noopener">Pipeline health ↗</a>
 <h1>How do AI models perform?</h1>
-<p class="intro">Pick a field to compare model results and explore related projects and discussions.</p>
-<nav id="domains" aria-label="Choose a field"></nav>
-<section aria-live="polite">
-<h2 id="field"></h2>
-<p id="rule" class="muted"></p>
-<div id="cards"></div>
-<div id="waiting"></div>
-</section>
-<aside>
-<div class="eyebrow">Community activity</div>
-<h2 id="activity"></h2>
-<p class="muted">These links help you explore the field. They don’t count toward model results.</p>
-<div id="feeds"></div>
-<details><summary>Popular topics across all fields</summary><div id="topics"></div></details>
-</aside>
-<section class="sources" aria-labelledby="source-title">
-<div class="eyebrow">Collection · Refreshes every 30 seconds</div>
-<h2 id="source-title">Where the data comes from</h2>
-<p class="muted">Times use your local time zone. Records are unique items stored by workers. A successful check may find nothing new.</p>
-<div class="table-scroll"><table>
-<thead><tr><th>Source</th><th>Status</th><th>Records</th><th>Last checked</th><th>Last changed</th><th>Next check</th></tr></thead>
-<tbody id="source-rows"></tbody>
-</table></div>
-<h3>Recent models, questions and papers</h3>
-<p class="muted">Downloads, likes and votes show community interest. Research papers are independent references. None of these items count as verified benchmark results.</p>
-<div id="references"></div>
-</section>
+<p>Pick a field to compare results. <span id="live" class="pill"></span></p></header>
+<nav aria-label="Choose a field"></nav>
+<div id="error" role="alert" hidden></div>
+<div id="feeds"><p class="card skeleton" role="status">Loading evaluations…</p></div>
 </main>
-<dialog id="drawer"><div class="bar"><strong>Evidence</strong><form method="dialog"><button aria-label="Close evidence">Close ×</button></form></div>
-<div id="sources"></div></dialog>
 </body></html>

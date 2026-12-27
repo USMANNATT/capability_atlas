@@ -169,48 +169,40 @@ path. An advisory lock prevents concurrent rebuilds. Run migrations
 automatically by starting the application. No standalone migration tooling is required.
 
 Open [the dashboard](http://localhost:8080) or forward private port 8080
-in Codespaces. GET /api/claims returns the grouped snapshot, supporting
-records, other versions, community topics and last run. /ws sends a
-refresh event after commit. Choose a score, date or count to inspect
-the contributing evidence. The API is intended for local access.
+in Codespaces. The page reads [the dashboard API](docs/dashboard-api.md).
+Choose a field, then a model row to see its sources. The page refreshes on
+commit and every 30 seconds. Community attention is separate from evaluations.
 
-Fields marked **Results** have at least one qualifying model. The API also
-returns `community[field]` with up to four GitHub links and four Hacker News
-links per field. Searches are grouped by query when available. These links
-never count as evaluations. Math reasoning includes FrontierMath, GSM8K,
-AIME and Math Level 5 from the existing Epoch download. Web and game searches
-can return projects even when no eligible benchmark is available.
+### Configure the dashboard
 
-### Claim selection
+- In [benchmarks.yaml](config/benchmarks.yaml), set the default slug and one
+  benchmark and exact metric per field. Choose proportion (0–1), percent
+  (0–100), or a literal raw unit, plus direction, title and description.
+  An Epoch member with staged enabled reads the configured column from the
+  checksum-verified, read-only ZIP by row ID. Missing archive, column or ID
+  means no recovered score. Never use an across-scorer maximum as a substitute.
+- For a new family add aliases, numeric version captures, variants and company
+  in [models.yaml](config/models.yaml), then the same key, display name, company,
+  accessible color and unique SVG dash pattern in [families.yaml](config/families.yaml).
+  The existing selector prefers the newest version meeting min_evidence;
+  otherwise it shows the best-supported candidate under the registry ordering,
+  with the evidence label. Legacy claims below the threshold remain withheld.
+- After config changes rebuild the scheduler. To refresh existing data manually
+  without running ingestion (with PostgreSQL and Pushgateway up):
 
-Edit [config/models.yaml](config/models.yaml) to change the five featured
-families, companies, aliases, version captures, variants or min_evidence.
-Use a numeric version capture and up to five families. Rebuild the claims
-images after config edits. Domain labels and keywords come from
-[config/domains.yaml](config/domains.yaml). Existing rule assignments
-take precedence. Missing labels stay unknown unless resolved by a helper.
+```bash
+docker compose up -d --build claim-scheduler dashboard
+docker compose run --rm --build --no-deps aggregate
+```
 
-Each domain and family gets the highest numeric version with at least two
-distinct supporting records by default. Ties prefer more evidence then a
-stable version label. Unqualified families with evidence retain a withheld
-claim for the newest candidate. Families awaiting evidence share a single summary.
-Stored alternatives stay available in the evidence drawer. Only vendor and
-independent assessments contribute. Community topics count distinct records.
-
-Best means highest documented value within the exact benchmark, metric
-and reporting tier. Missing metric or benchmark labels prevent comparisons.
-Gaps subtract independent best from vendor best. Changes subtract the
-earliest dated result from the latest within one tier, with assessment ID
-breaking same-time ties. No unit conversion or averaging is applied.
-Assessment versions of one record can provide trend points but contribute
-only once to the evidence threshold. Historical benchmark labels come from
-the record's current metadata. Keep metric definitions and units consistent.
-No vendor rows are synthesized when the ingestor supplies none.
+The manual job exits without duplicating work if another rebuild holds the lock.
+The isolated demo scheduler reads only the latest ten completed demo batches
+to keep its memory bounded. It never updates the real dashboard.
 
 ### Optional Gemini helpers
 
 AI is disabled by default. Keep the existing AI_API_KEY entry in the
-gitignored atlas/.env with owner-only access. Only the two aggregation
+gitignored atlas/.env with owner-only access, or set AI_API_KEY in the private root .env (takes precedence). Only the two aggregation
 services load it. Use an unquoted value for raw env-file loading.
 Set ATLAS_AI=true in the root .env to opt in, then recreate claim-scheduler
 or run the manual job. Set ATLAS_AI=false to return to rules and templates.
@@ -218,7 +210,7 @@ Avoid printing resolved Compose configuration or environment variables.
 No key is required to run the tests or dashboard.
 
 With AI enabled, one bounded batch of unmatched model strings and one
-of unlabeled record snippets can leave the host per run. Only computed
+of unlabeled record snippets plus one batch for community topics can leave the host per run. One summary per field is cached by fact hash, prompt version and model configuration. Only computed
 facts go to sentence generation. A restricted sentence grammar rejects
 new numbers and unsupported claims. Helper settings include model fallback,
 backoff, call spacing, a database daily budget, per-run circuit breaker,
@@ -227,6 +219,13 @@ An unavailable helper falls back to deterministic matching and templates.
 Set PUSHGATEWAY_URL to an existing gateway to push job duration, last run,
 written count and failure indicator. PostgreSQL claim_runs retains run history
 even without a gateway. A database outage can only be reported outside the DB.
+
+### Dashboard browser test
+
+With Node, playwright-core and Chromium available, run
+`CHROME_BIN=/path/to/chromium node tests/dashboard.browser.mjs`.
+It intercepts requests with fixture JSON and tests 1280 and 390 px offline.
+No browser packages are required by the application.
 
 ### Claims tests
 

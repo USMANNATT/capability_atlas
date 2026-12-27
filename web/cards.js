@@ -1,225 +1,154 @@
-const byId = id => document.getElementById(id);
-const el = (tag, text, cls) => {
-  const item = document.createElement(tag);
-  if (text != null) item.textContent = text;
-  if (cls) item.className = cls;
-  return item;
+'use strict';
+const $ = selector => document.querySelector(selector);
+const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = new Intl.NumberFormat('en-US',{maximumFractionDigits:2,roundingMode:'trunc',useGrouping:false});
+const num = n => fmt.format(n);
+const pill = (s,c='') => `<span class="pill ${c}">${esc(s)}</span>`;
+const age = t => {
+  const mins=Math.max(0, Math.floor((Date.now()-Date.parse(t))/60000));
+  return mins<1?'just now':mins<60?mins+' min ago':mins<1440?Math.floor(mins/60)+' h ago':Math.floor(mins/1440)+' d ago';
 };
-function button(label, click, cls) {
-  const b = el('button', label, cls);
-  b.onclick = click;
-  return b;
-}
-const words = s => s.replaceAll('_', ' ');
-const when = s => s ? s.slice(0,10) : 'unknown';
-const number = n => n == null ? 'unknown' : String(Number(n.toPrecision(12)));
-let data, selected;
-
-function sourceRow(e) {
-  const row = el('div',null,'source');
-  const link = el('a',e.title || e.source || 'Source');
-  if (/^https?:\/\//i.test(e.source_url)) {
-    link.href = e.source_url;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-  }
-  row.append(link,el('p', e.source_url || 'unknown','muted'),
-    el('small',[e.version,e.role,e.benchmark,words(e.evidence_status),e.domain_method && 'Domain by '+e.domain_method].filter(Boolean).join(' · ')));
-  for (const item of e.evaluations || []) {
-    const metrics = ['score','pass_rate','resolve_rate'].filter(k=>item[k]!=null)
-      .map(k=>words(k)+' '+number(item[k])).join(' · ');
-    const detail=el('a',[when(item.date),metrics || 'score unknown',words(item.review),'Model by '+item.method].join(' · '));
-    if (/^https?:\/\//i.test(item.url)) {
-      detail.href=item.url;
-      detail.target='_blank';
-      detail.rel='noopener noreferrer';
-    }
-    const line=el('p');
-    line.append(detail);
-    row.append(line);
-  }
-  return row;
-}
-function drawer(card, ids, label) {
-  const area = byId('sources');
-  area.replaceChildren(el('h2',card.family+' '+card.model_version),el('p',label || 'Supporting records','muted'));
-  const chosen = card.evidence.filter(e => !ids || ids.includes(e.record_id));
-  area.append(...chosen.map(sourceRow));
-  if (ids) {
-    const others = card.evidence.filter(e => !ids.includes(e.record_id));
-    if (others.length) area.append(el('h3','Other supporting records'),...others.map(sourceRow));
-  }
-  if (card.alternatives.length) {
-    const other = el('details');
-    other.append(el('summary','Other versions in this domain'),...card.alternatives.map(sourceRow));
-    area.append(other);
-  }
-  byId('drawer').showModal();
-  byId('drawer').scrollTop = 0;
-}
-function makeCard(company, c) {
-  const card = el('article');
-  card.append(el('div',company,'eyebrow'));
-  const facts = c.facts;
-  const open = (text,ids) => button(text,()=>drawer(c,ids,text),'link');
-  const title = el('h2');
-  title.append(open(facts.model));
-  card.append(title,open(c.claim_text));
-  if (c.text_source==='ai') card.append(el('span','AI-written','badge'));
-  for (const b of facts.benchmarks) {
-    const block = el('div',null,'score');
-    block.append(open(words(b.benchmark.replace(/\.csv$/,'')),c.evidence.filter(e=>e.benchmark===b.benchmark).map(e=>e.record_id)),el('p',words(b.metric || 'Score'),'muted'));
-    function stat(label,value,ids) {
-      const line=el('p',label);
-      line.append(value==null ? el('span','unknown','muted') : open(number(value),ids));
-      block.append(line);
-    }
-    for (const tier of ['independent','vendor']) {
-      const best=b[tier+'_best'], trend=b[tier+'_trend'];
-      if (!best && !trend) continue;
-      const name=tier==='vendor'?'Vendor-reported':'Independent';
-      stat(name+' best',best?.score,[best?.record_id]);
-      if (best?.date) block.append(open(when(best.date),[best.record_id]));
-      if (trend) stat(name+' change',trend.change,[trend.first.record_id,trend.last.record_id]);
-    }
-    if (b.gap!=null) stat('Vendor − independent',b.gap,[b.vendor_best.record_id,b.independent_best.record_id]);
-    card.append(block);
-  }
-  if (!facts.benchmarks.length) card.append(el('p','Comparable scores unknown','muted'));
-  const footer=el('footer');
-  footer.append(open(facts.evidence_rows+' evidence records'),open(facts.distinct_sources+' sources'),
-    open('Last evaluation '+when(facts.last_evaluation)),open('Updated '+when(c.computed_at)));
-  card.append(footer);
-  return card;
-}
-const labels = {
-  web_development: 'Web development', game_development: 'Game development',
-  bug_fixing: 'Bug fixing', agents_general: 'AI agents',
-  math_reasoning: 'Math reasoning', other: 'Other fields'
-};
-
-function feed(source, title) {
-  const column = el('section');
-  column.append(el('h3', title));
-  const items = data.community[selected].filter(item => item.source === source);
-  for (const item of items) {
-    const row = el('div', null, 'story');
-    const link = el('a', item.title);
-    if (/^https?:\/\//i.test(item.source_url)) {
-      link.href = item.source_url;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-    }
-    row.append(link, el('small', item.published_at ? 'Published '+when(item.published_at)
-      : 'Collected '+when(item.collected_at)));
-    column.append(row);
-  }
-  if (!items.length) column.append(el('p','No matching links collected yet.', 'muted'));
-  return column;
+const score = p => p ? num(p.value)+(p.unit==='%'?'%':' '+esc(p.unit)) : 'none';
+const card = (title,caption,body,note='') => `<section class="card"><h2>${esc(title)}</h2>
+  <p>${caption}</p>${body}${note?'<p class="note">'+esc(note)+'</p>':''}</section>`;
+function link(url,title='Open source ↗'){
+  return /^https?:\/\//i.test(url)?`<a target="_blank" rel="noopener" href="${esc(url)}">${esc(title)}</a>`:'No source link';
 }
 
-function renderSources() {
-  const timestamp = n => n ? new Date(n*1000).toLocaleString(undefined,
-    {month:'short', day:'numeric',hour:'2-digit',minute:'2-digit'}) : '—';
-  const names = new Map();
-  const rows = data.sources.map(item => {
-    names.set(item.source,item.label);
-    const row = el('tr');
-    const name = el('th',item.label);
-    name.scope = 'row';
-    name.append(el('small', words(item.tier)+(item.demo && item.interval?' · Demo':'')));
-    const status = el('td');
-    const label = item.status === 'running' && item.health !== 'delayed' ? 'Checking' :
-      ({healthy:'Healthy',waiting:'No run yet',disabled:'Off',failed:'Failed',delayed:'Delayed'})[item.health];
-    status.append(el('span',label,'signal '+item.health));
-    row.append(name,status,el('td',item.records.toLocaleString()),
-      el('td',timestamp(item.checked)),el('td',timestamp(item.changed)),
-      el('td',timestamp(item.due)));
-    return row;
+function timeline(families){
+  const lines=families.filter(f=>f.timeline.length>=2);
+  if(!lines.length)return '<p>Not enough evidence yet. Two dated quarters are needed.</p>';
+  const points=lines.flatMap(f=>f.timeline);
+  const quarters=[...new Set(points.map(p=>p.quarter))].sort();
+  const values=points.map(p=>p.value);
+  const low=Math.floor(Math.min(...values)/10)*10, high=Math.max(low+10,Math.ceil(Math.max(...values)/10)*10);
+  const w=innerWidth<560?320:530, right=w-91;
+  const x=q=>45+(right-45)*quarters.indexOf(q)/(quarters.length-1);
+  const y=v=>18+180*(high-v)/(high-low);
+  const labels=lines.map(f=>({f,end:f.timeline.at(-1)})).sort((a,b)=>b.end.value-a.end.value);
+  let last=-10;
+  let svg='';
+  const step=Math.ceil((high-low)/50)*10;
+  for(let v=low;v<=high;v+=step){
+    svg+=`<path d="M45 ${y(v)}H${right}" stroke="#d5dce6"/><text x="39" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+  }
+  const stride=Math.ceil((quarters.length-1)/(w===320?2:5));
+  quarters.forEach((q,i)=>{
+    if(i===quarters.length-1 || (i%stride===0 && quarters.length-1-i>=stride))
+      svg+=`<text x="${x(q)}" y="223" text-anchor="middle">${esc(q)}</text>`;
   });
-  byId('source-rows').replaceChildren(...rows);
-  const references = data.references.map(item => {
-    const block = el('article');
-    const d = item.details;
-    const link = el('a',item.title);
-    if (/^https?:\/\//i.test(item.source_url)) {
-      link.href=item.source_url;
-      link.target='_blank';
-      link.rel='noopener noreferrer';
-    }
-    const info = item.source==='arxiv' ? d.authors.join(', ') :
-      item.source==='huggingface' ? (d.downloads ?? 'Unknown')+' downloads · '+(d.likes ?? 'Unknown')+' likes' :
-      d.score+' score · '+d.views+' views';
-    block.append(el('p',names.get(item.source),'eyebrow'),link,el('p',info,'muted'));
-    return block;
+  labels.forEach(({f,end},i)=>{
+    last=Math.min(197-19*(labels.length-1-i),Math.max(last+19,y(end.value)));
+    const color=esc(f.color);
+    svg+=`<polyline fill="none" stroke="${color}" stroke-width="3" stroke-dasharray="${esc(f.dash)}"
+      points="${f.timeline.map(p=>x(p.quarter)+','+y(p.value)).join(' ')}"/>
+      <path stroke="${color}" fill="none" d="M${x(end.quarter)} ${y(end.value)}L${right+9} ${last}"/>
+      <text x="${right+12}" y="${last+4}" fill="${color}" font-weight="600">${esc(f.name)}</text>`;
   });
-  byId('references').replaceChildren(...references);
-  if (!references.length) byId('references').append(el('p','Waiting for the first records.'));
+  const description=lines.map(f=>f.name+': '+f.timeline.map(p=>p.quarter+' '+p.value).join(', ')).join('; ');
+  return `<svg viewBox="0 0 ${w} 235" role="img" aria-label="${esc(description)}">${svg}</svg>`;
 }
 
-function render() {
-  renderSources();
-  const label = labels[selected] || words(selected);
-  byId('domains').replaceChildren(...Object.keys(data.domains).map(d=>{
-    const b=button(labels[d] || words(d),()=>{selected=d;render();byId('domains').querySelector('[aria-pressed=true]').focus()});
-    b.setAttribute('aria-pressed',String(d===selected));
-    if (data.domains[d].some(c=>c.status==='ready')) {
-      b.append(el('span','Results','pill'));
-    }
-    return b;
-  }));
-  const ready = data.domains[selected].filter(c => c.status === 'ready');
-  byId('field').textContent = label + ' · Model results';
-  byId('rule').textContent = 'Each family shows its newest version with at least '+
-    data.minimum+' supporting evaluation records. Select a result to see the sources.';
-  byId('cards').replaceChildren(...ready.map(c=>makeCard(data.families[c.family],c)));
-  const waiting = byId('waiting');
-  waiting.replaceChildren();
-  if (!ready.length) {
-    waiting.append(el('strong','No model meets the evidence requirement yet.'),
-      el('p','Browse community links below or choose a field marked “Results”.','muted'));
+let data, selected, wanted, active=false;
+function sourceList(){
+  const f=data.families.find(f=>f.id===selected);
+  if(!f)return;
+  const sources=data.sources[f.id].map(s=>`<div class="src">
+    ${pill(s.tier,s.tier==='vendor'?'gold':'blue')}
+    <span>${esc(s.title)} · ${esc(s.source)} ${s.historical?'(timeline history)':''}
+    <small>${esc(s.benchmark || 'Benchmark unknown')} · ${esc(s.scorer || 'Scorer unknown')}:
+    ${esc(s.raw_value ?? 'none')} ${s.other_scorer?esc(s.other_scorer.name)+': '+esc(s.other_scorer.value??'none'):''}
+    · Split: ${esc(s.split||'unknown')} · Record ${esc(s.record_id)}</small></span>
+    ${esc(s.date?.slice(0,10)||'Date unknown')} ${pill(s.review_status)} ${link(s.url)}</div>`).join('');
+  $('#sources').innerHTML=card('Sources behind the '+f.name+' result',
+    esc(f.company+' · '+f.name+' '+f.version)+' · Original scorer values before unit conversion.',sources);
+  document.querySelectorAll('[data-id]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.id===selected)));
+}
+
+function render(d){
+  data=d;
+  const {families,tiles,domain,insights,summary}=d, b=domain.benchmark;
+  if(!families.some(f=>f.id===selected))selected=families[0]?.id;
+  const focusedDomain=document.activeElement?.dataset.domain;
+  $('nav').innerHTML=d.domains.map(x=>`<button data-domain="${esc(x.slug)}" aria-pressed="${x.slug===domain.slug}">${esc(x.name)}</button>`).join('');
+  if(focusedDomain)[...document.querySelectorAll('nav button')].find(b=>b.dataset.domain===focusedDomain)?.focus({preventScroll:true});
+  $('#live').className='pill '+(d.includes_demo_data?'gold':'green');
+  $('#live').textContent=(d.includes_demo_data?'Includes demo data':'Live data')+' · Updated '+new Date(d.generated_at).toLocaleString();
+  const tile=(v,t,s)=>`<section class="card"><strong>${v}</strong><b>${t}</b><p>${s}</p></section>`;
+  const clock=t=>`<time datetime="${esc(t)}">${age(t)}</time>`;
+  let html='<div class="grid tiles">'+tile(tiles.families,'Model families compared','One featured model per family')+
+    tile(tiles.records,'Evaluation records','Featured models, all scorers')+
+    tile(tiles.independent_sources,'Independent sources','Distinct source feeds')+
+    tile(clock(tiles.last_checked),'Last checked','Results last changed '+clock(tiles.last_changed))+'</div>';
+  const max=['percent','proportion'].includes(b.unit)?100:Math.max(0,...families.flatMap(f=>[f.vendor?.value??0,f.independent?.value??0]));
+  const bar=(p,c='')=>p?`<span class="track"><i class="${c}" style="width:${max?p.value/max*100:0}%"></i></span>`:'<span class="track empty"></span>';
+  const rows=(cls,body)=>families.map(f=>`<button class="row ${cls}" data-id="${esc(f.id)}"><span>${esc(f.name)}<small>${esc(f.version)}</small></span>${body(f)}</button>`).join('');
+  const charts=families.some(f=>f.vendor||f.independent);
+  if(!charts)html+='<section class="card"><h2>No results yet for this field</h2><p>Not enough evidence yet.</p></section>';
+  else{
+    const rank=rows('',f=>bar(f.independent)+'<span class="val">'+score(f.independent)+'</span>');
+    const pair=rows('pair',f=>`<span class="stack">${bar(f.vendor,'vendor')}${bar(f.independent)}</span>
+      <span class="stack val"><span>${score(f.vendor)}</span><span>${score(f.independent)}</span></span>
+      ${pill(f.gap_points==null?'n/a':(f.gap_points>0?'+':'')+num(f.gap_points)+' pp')}`);
+    const most=Math.max(...families.map(f=>f.evidence.records),1);
+    const evidence=rows('evidence',f=>`<span class="track"><i style="background:#0a897a;width:${100*f.evidence.records/most}%"></i></span>
+      <span>${pill(f.evidence.records+' · '+f.evidence.label,f.evidence.label==='good'?'green':'gold')}
+      <small>${f.evidence.sources} ${f.evidence.sources===1?'source':'sources'}</small></span>`);
+    html+='<div class="grid">'+card('Which models scored best?',esc(b.name+' · '+b.metric+'. '+b.description+' '+(b.higher_is_better?'Higher':'Lower')+' is better.'),rank,insights.ranking)+
+      card('What the makers say, and what tests show',pill('Company report','gold')+' '+pill('Independent test','blue')+' Gap in percentage points.',pair,insights.gap)+
+      card('How have scores changed over time?',esc('Running independent best across family versions · '+b.name+' ('+(['proportion','percent'].includes(b.unit)?'%':b.unit)+')'),timeline(families),insights.timeline)+
+      card('How much evidence is behind each result?','Featured model records, including other scorers.',evidence,'Record counts describe coverage, not reliability.')+'</div>';
   }
-  const missing = Object.keys(data.families).filter(f=>!ready.some(c=>c.family===f));
-  if (missing.length) {
-    waiting.append(el('span','Awaiting evidence','muted'));
-    for (const family of missing) {
-      const c = data.domains[selected].find(item=>item.family===family);
-      waiting.append(c ? button(family+' · View evidence',()=>drawer(c),'link') : el('span',family));
-    }
+  if(summary && (summary.source==='ai'||summary.text!==insights.ranking))html+='<aside class="card">'+(summary.source==='ai'?pill('AI-written','blue')+' ':'')+esc(summary.text)+'</aside>';
+  const topics=d.trending.map(t=>`<details><summary>${esc(t.topic)} · ${t.current} vs ${t.previous}
+    ${pill(t.is_new?'new':(t.change_pct>0?'+':'')+num(t.change_pct)+'%','blue')}</summary>
+    ${t.records.map(r=>'<div class="src">'+esc(r.date.slice(0,10))+' '+link(r.url,r.title)+'</div>').join('')}</details>`).join('');
+  html+='<div class="grid">'+card('What people are talking about',pill('Community signal')+' Attention, not capability. All fields.',
+    topics||'<p>Not enough evidence yet.</p>','Mentions this calendar week vs last week (UTC).')+
+    card('How to read this page','Four rules that keep the numbers honest.',
+    '<ol><li>Compare one scorer on one test at a time.</li><li>Company reports stay separate from independent tests.</li><li>A dashed bar means no score. An unknown split means no gap.</li><li>Select a model to check the original evidence. Values are truncated to two decimals.</li></ol>')+'</div><div id="sources"></div>';
+  const focus=document.activeElement, rowIndex=[...document.querySelectorAll('.row')].indexOf(focus);
+  $('#feeds').innerHTML=html;
+  sourceList();
+  if(rowIndex>=0)document.querySelectorAll('.row')[rowIndex]?.focus({preventScroll:true});
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(b?.dataset.domain){wanted=b.dataset.domain;refresh();}
+  if(b?.dataset.id){selected=b.dataset.id;sourceList();$('#sources').scrollIntoView({block:'nearest'});}
+});
+async function get(query=''){
+  const r=await fetch('/api/dashboard'+query,{signal:AbortSignal.timeout(12000)});
+  if(!r.ok)throw Error();
+  return r.json();
+}
+async function refresh(){
+  if(active)return;
+  active=true;
+  let slug;
+  try{
+    if(!wanted){const overview=await get();wanted??=overview.default_domain;}
+    slug=wanted;
+    const next=await get('?domain='+encodeURIComponent(slug));
+    if(wanted!==slug)return;
+    if(data?.domain.slug!==slug)selected=null;
+    render(next);
+    $('#error').hidden=true;
+  }catch{
+    $('#error').hidden=false;
+    $('#error').textContent='Unable to refresh. '+(data?'Showing the last available results. ':'')+'Retrying in 30 seconds.';
+    if(!data)$('#feeds').replaceChildren();
+  }finally{
+    active=false;
+    if(slug && slug!==wanted)refresh();
   }
-  byId('activity').textContent = label + ' · Projects and discussions';
-  byId('feeds').replaceChildren(feed('github','GitHub repositories'),feed('hn','Hacker News stories'));
-  byId('topics').replaceChildren(...data.trending.map(t=>button(t.topic+' · '+t.mentions,()=>{
-    byId('sources').replaceChildren(el('h2',t.topic),el('p','Community mentions only'),...t.evidence.map(sourceRow));
-    byId('drawer').showModal();
-  })));
-  if (!data.trending.length) byId('topics').append(el('p','No community mentions yet.'));
-  const run=data.last_run;
-  byId('fresh').textContent=run ? (run.failed?'Results refresh failed · ':'Results updated · ')+new Date(run.finished_at).toLocaleString() : 'Waiting for the first run';
 }
-async function refresh() {
-  try {
-    const res=await fetch('/api/claims');
-    data=await res.json();
-    selected ??= Object.keys(data.domains).find(d=>data.domains[d].some(c=>c.status==='ready')) || Object.keys(data.domains)[0];
-    render();
-  } catch {byId('fresh').textContent='Could not refresh data';}
-}
-function subscribe() {
-  const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
-  ws.onmessage=refresh;
-  ws.onclose=()=>setTimeout(subscribe,3000);
-}
+const health=new URL('/',location.href);
+if(health.hostname.endsWith('.app.github.dev'))health.hostname=health.hostname.replace(/-18080\./,'-13000.').replace(/-8080\./,'-3000.');
+else health.port=location.port==='18080'?'13000':'3000';
+$('#health').href=health.href;
 refresh();
 setInterval(refresh,30000);
-subscribe();
-
-const health = new URL(location.href);
-health.pathname = '/';
-health.search = health.hash = '';
-if (health.hostname.endsWith('.app.github.dev')) {
-  health.hostname = health.hostname.replace(/-18080\./, '-13000.').replace(/-8080\./, '-3000.');
-} else {
-  health.port = location.port === '18080' ? '13000' : '3000';
-}
-byId('health').href = health.href;
+setInterval(()=>document.querySelectorAll('time').forEach(t=>t.textContent=age(t.dateTime)),60000);
+const socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
+socket.onmessage=refresh;
