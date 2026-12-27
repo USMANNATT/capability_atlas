@@ -90,7 +90,7 @@
       "id": 2,
       "title": "Current status",
       "type": "stat",
-      "description": "Ready means online and idle. Busy means handling a delivery. Missing means seen in the last 15 minutes but no longer reporting, including after scaling down.",
+      "description": "Ready means online and idle. Busy means handling a delivery. Offline means seen in the last 15 minutes but no longer reporting, including after scaling down.",
       "gridPos": {
         "x": 0,
         "y": 1,
@@ -161,7 +161,7 @@
               "type": "value",
               "options": {
                 "-1": {
-                  "text": "Missing",
+                  "text": "Offline",
                   "color": "red"
                 },
                 "0": {

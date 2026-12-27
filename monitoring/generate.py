@@ -170,13 +170,13 @@ busy = "worker_busy"+w
 worker_status = (f"max by(worker) ({busy}) or "
                  f"(max by(worker) (present_over_time({busy}[15m])) * 0 - 1)")
 panel("Current status",worker_status,"{{worker}}",kind="stat",width=24,height=5,
-      note="Ready means online and idle. Busy means handling a delivery. Missing means seen in the last 15 minutes but no longer reporting, including after scaling down.",
+      note="Ready means online and idle. Busy means handling a delivery. Offline means seen in the last 15 minutes but no longer reporting, including after scaling down.",
       empty="No worker readings")
 status = panels[-1]
 status["options"].update(colorMode="value",textMode="value_and_name",justifyMode="center")
 status["fieldConfig"]["defaults"].update(color=dict(mode="fixed",fixedColor="gray"),
     mappings=[dict(type="value",options={
-        "-1":dict(text="Missing",color="red"),"0":dict(text="Ready",color="green"),
+        "-1":dict(text="Offline",color="red"),"0":dict(text="Ready",color="green"),
         "1":dict(text="Busy",color="blue")})])
 for title,metric in [("Batches processed","batches_processed_total"),("Records written","rows_written_total")]:
     panel(title,"max by(worker) ("+metric+w+")","{{worker}}","short","bargauge",12,
