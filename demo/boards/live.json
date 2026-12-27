@@ -1521,7 +1521,7 @@
         "h": 5
       },
       "options": {
-        "graphMode": "area",
+        "graphMode": "none",
         "colorMode": "value",
         "textMode": "value_and_name",
         "justifyMode": "center",
@@ -1533,13 +1533,17 @@
           "fields": "",
           "values": false
         },
-        "orientation": "horizontal"
+        "orientation": "vertical",
+        "text": {
+          "titleSize": 20,
+          "valueSize": 64
+        }
       },
       "targets": [
         {
           "refId": "A",
           "expr": "sum(rabbitmq_queue_messages_ready{job=\"queues\",queue=\"synthetic.batches\"})",
-          "legendFormat": "Waiting for a worker",
+          "legendFormat": "Waiting",
           "datasource": {
             "type": "prometheus",
             "uid": "demo-prom"
@@ -1551,7 +1555,7 @@
         {
           "refId": "B",
           "expr": "sum(rabbitmq_queue_messages_unacked{job=\"queues\",queue=\"synthetic.batches\"})",
-          "legendFormat": "With workers (not acknowledged)",
+          "legendFormat": "With workers",
           "datasource": {
             "type": "prometheus",
             "uid": "demo-prom"
@@ -1563,7 +1567,7 @@
         {
           "refId": "C",
           "expr": "sum(rabbitmq_queue_messages_redelivered_total{job=\"queues\",queue=\"synthetic.batches\"})",
-          "legendFormat": "Delivered again since reset",
+          "legendFormat": "Delivered again",
           "datasource": {
             "type": "prometheus",
             "uid": "demo-prom"

@@ -80,16 +80,17 @@ for i,(title,q,unit) in enumerate([
 row("04   Fault tolerance")
 # One Grafana request, three separately labelled readings. Never invent a zero.
 draw("RabbitMQ delivery status", [
-    ("Waiting for a worker", waiting),
-    ("With workers (not acknowledged)", processing),
-    ("Delivered again since reset", "sum(rabbitmq_queue_messages_redelivered_total"+queue+")"),
+    ("Waiting", waiting),
+    ("With workers", processing),
+    ("Delivered again", "sum(rabbitmq_queue_messages_redelivered_total"+queue+")"),
 ], 0, 24, "short", note=(
     "Waiting = ready in RabbitMQ. With workers = delivered but not acknowledged. "
     "Watch the third number before and after a crash: it goes up when RabbitMQ "
     "delivers an unfinished message again, including retries. It resets on broker "
     "restart or queue recreation."))
 delivery = panels[-1]
-delivery["options"].update(textMode="value_and_name", orientation="horizontal")
+delivery["options"].update(textMode="value_and_name", orientation="vertical",
+                           text=dict(titleSize=20, valueSize=64), graphMode="none")
 delivery["options"]["reduceOptions"]["calcs"] = ["lastNotNull"]
 delivery["fieldConfig"]["defaults"].update(decimals=0)
 delivery["fieldConfig"]["overrides"] = [
