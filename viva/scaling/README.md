@@ -1,6 +1,6 @@
 # Scaling: 1 worker → 4 workers
 
-**1. Start the demo with one worker.**
+**1. Start the full demo with 1 worker** from the project root.
 ```bash
 docker compose -p atlas-demo -f compose.demo.yml up -d --build --scale worker=1
 ```
@@ -16,3 +16,8 @@ docker compose -p atlas-demo -f compose.demo.yml up -d --scale worker=4 worker
 ```
 
 In [Demo Grafana](http://localhost:33000), compare **Active workers**, **Batches / min** and **Waiting** before and after scaling.
+
+**4. Close all demo containers before the next test.** Saved data stays intact.
+```bash
+docker compose -p atlas-demo -f compose.demo.yml down
+```
