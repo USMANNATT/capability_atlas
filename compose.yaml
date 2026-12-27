@@ -112,6 +112,7 @@ services:
       - ./data/staging:/app/data/staging:ro
 
   aggregate: &aggregate
+    volumes: [./data/staging:/app/data/staging:ro]
     <<: *claims
     profiles: ["jobs"]
     env_file:
@@ -121,6 +122,7 @@ services:
     environment:
       <<: *claims-db
       ATLAS_AI: ${ATLAS_AI:-false}
+      ATLAS_ROOT_KEY: ${AI_API_KEY:-}
       PUSHGATEWAY_URL: ${PUSHGATEWAY_URL:-http://pushgateway:9091}
 
   claim-scheduler:

@@ -1,0 +1,5 @@
+Claude: {name: Claude, company: Anthropic, color: '#99401e', dash: '9 3'}
+GPT: {name: GPT, company: OpenAI, color: '#184fa8', dash: 'none'}
+Gemini: {name: Gemini, company: Google, color: '#007966', dash: '3 3'}
+Qwen: {name: Qwen, company: Alibaba, color: '#772e99', dash: '10 3 2 3'}
+Kimi: {name: Kimi, company: Moonshot, color: '#39404e', dash: '2 4'}

@@ -11,17 +11,20 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 import requests
 from atlas import metrics
+from atlas.aggregation import snapshots
 
 from atlas.workers.clean import DOMAINS, domain_for
-from atlas.aggregation.helpers import FAMILIES, REG, Helper, ai_match, match
+from atlas.aggregation.helpers import FAMILIES, REG, Helper, ai_match, match, phrases
 from atlas.workers.store import migrate
 
 SCHEDULE = REG["schedule"]
 INPUT = """
 SELECT a.assessment_id,a.record_id,a.model_version,a.evaluation_date,a.source_tier,
  a.score,a.pass_rate,a.resolve_rate,a.autonomous_steps,a.total_steps,
- coalesce(r.domain,a.domain) AS domain,r.source,r.title,r.clean_text,r.details
+ coalesce(r.domain,a.domain) AS domain,r.source,r.title,r.clean_text,r.details,r.source_id,r.batch_id,
+ a.evidence_status AS review,coalesce(a.source_url,r.source_url) AS url,bf.checksum
 FROM assessments a JOIN records r USING(record_id)
+LEFT JOIN batch_files bf ON bf.batch_id=r.batch_id AND bf.raw_path=r.raw_path
 WHERE a.source_tier IN ('independent','vendor') AND a.source_tier=r.source_tier
 ORDER BY a.record_id,a.version
 """
@@ -139,8 +142,15 @@ def selections(db, rows, mapped, domains):
 def rebuild(db, helper, started):
     with db.transaction():
         db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        db.execute("SET LOCAL TIME ZONE 'UTC'")
+        if snapshots.DEMO:
+            # Scope both the assessment and community scans before fetching into Python.
+            db.execute("""CREATE TEMP VIEW records AS SELECT r.* FROM public.records r
+                WHERE batch_id IN (SELECT batch_id FROM batches WHERE status='done'
+                ORDER BY updated_at DESC,batch_id LIMIT 10)""")
         with db.cursor(row_factory=dict_row) as cur:
             rows = cur.execute(INPUT).fetchall()
+        snapshots.enrich(rows)
         names, domains, stats = classify(rows,helper)
         db.execute("DELETE FROM domain_matches")
         db.execute("DELETE FROM model_matches")
@@ -151,11 +161,12 @@ def rebuild(db, helper, started):
                             [(k,*v) for k,v in domains.items()])
         insufficient = 0
         keep = []
-        for (domain, family, version), evidence in selections(db,rows,names,domains).items():
+        groups = selections(db,rows,names,domains)
+        for (domain, family, version), evidence in groups.items():
             facts = facts_for(family,version,evidence)
             ready = facts["evidence_rows"] >= REG["min_evidence"]
             insufficient += int(not ready)
-            sentence, source = helper.sentence(facts) if ready else (None,None)
+            sentence, source = (phrases(facts)[0], "template") if ready else (None,None)
             status = "ready" if ready else "insufficient_evidence"
             result = db.execute("""
                 INSERT INTO claims(domain,family,model_version,status,facts,claim_text,text_source,text_status)
@@ -179,11 +190,18 @@ def rebuild(db, helper, started):
                     ON CONFLICT(claim_id,record_id) DO UPDATE SET role=excluded.role, benchmark=excluded.benchmark""",
                     [(cid,rid,*values) for rid,values in links.items()])
         db.execute("DELETE FROM claims WHERE NOT(claim_id=ANY(%s))",(keep,))
+        history = defaultdict(list)
+        for r in rows:
+            if r["source_tier"]=="independent" and r["model_version"] in names and r["record_id"] in domains:
+                history[domains[r["record_id"]][0],names[r["model_version"]][0]].append(r)
+        projection = snapshots.write(db,helper,groups,measure,history)
+        if snapshots.DEMO:
+            db.execute("DROP VIEW pg_temp.records")
         duration = time.monotonic()-started
         db.execute("INSERT INTO claim_runs(duration,written,failed,stats) VALUES(%s,%s,false,%s)",
                    (duration,len(keep),Jsonb(stats)))
         db.execute("NOTIFY claims_updated")
-        return dict(insufficient=insufficient,duration=duration,written=len(keep),failed=False,stats=stats)
+        return dict(snapshots=projection,insufficient=insufficient,duration=duration,written=len(keep),failed=False,stats=stats)
 
 
 def publish_metrics(report):
@@ -191,8 +209,11 @@ def publish_metrics(report):
     if url:
         counters = dict(last_run_seconds=time.time(),duration_seconds=report["duration"],
                         written=report["written"],failed=int(report["failed"]))
+        if "snapshots" in report:
+            counters.update({"snapshot_"+k:v for k,v in report["snapshots"].items()})
+            counters["snapshot_last_success_timestamp_seconds"] = time.time()
         try:
-            requests.put(url.rstrip("/")+"/metrics/job/atlas_claims", timeout=SCHEDULE["push_timeout"],
+            requests.post(url.rstrip("/")+"/metrics/job/atlas_claims", timeout=SCHEDULE["push_timeout"],
                          data="".join(f"atlas_claims_{k} {v}\n" for k,v in counters.items()),
                          headers={"Content-Type":"text/plain"}).raise_for_status()
         except requests.RequestException:

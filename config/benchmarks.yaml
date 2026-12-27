@@ -1,0 +1,59 @@
+default: bug_fixing
+evidence: {0: none, 1: very low, 2: limited, 4: good}
+topics:
+  Coding agents: [agent, agents, agentic, copilot]
+  Web development: [website, frontend, react, javascript, web development]
+  Game development: [unity, godot, game development, gamedev]
+  Debugging: [debugging, bug, bugs, swe-bench]
+  Mathematics: [math, mathematics, reasoning]
+domains:
+  web_development:
+    field: Web development
+    name: WebDev Arena
+    benchmark: webdev_arena_external.csv
+    metric: Arena Score
+    staged: true
+    description: Preference rating for generated web interfaces, not a percentage of tasks solved.
+    unit: points
+    higher_is_better: true
+  game_development:
+    field: Game development
+    name: Mystery Game Puzzles
+    benchmark: mystery_game_puzzles.csv
+    metric: mean_score
+    staged: true
+    description: Mean score on game puzzles, not a test of building a complete game.
+    unit: proportion
+    higher_is_better: true
+  bug_fixing:
+    field: Bug fixing
+    name: SWE-bench Verified
+    benchmark: SWE-bench Verified
+    metric: mean_score
+    description: Mean score on verified software issue tasks.
+    unit: proportion
+    higher_is_better: true
+  agents_general:
+    field: AI agents
+    name: Apex Agents
+    benchmark: apex_agents_external.csv
+    metric: Pass@1 score
+    description: How often an agent succeeds on its first attempt.
+    unit: proportion
+    higher_is_better: true
+  math_reasoning:
+    field: Math reasoning
+    name: GSM8K
+    benchmark: gsm8k_external.csv
+    metric: EM
+    description: Exact answer matches on grade-school math problems.
+    unit: proportion
+    higher_is_better: true
+  other:
+    field: Other
+    name: Aider Polyglot
+    benchmark: Aider Polyglot
+    metric: pass_rate
+    description: Reported pass rate on multilingual code editing exercises.
+    unit: percent
+    higher_is_better: true

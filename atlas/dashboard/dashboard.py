@@ -26,7 +26,7 @@ async def instrument(request, handler):
     if request.path == "/ws":
         with connections.track_inprogress():
             return await handler(request)
-    route = {"/":"index","/api/claims":"claims"}.get(request.path,
+    route = {"/":"index","/api/claims":"claims","/api/dashboard":"dashboard"}.get(request.path,
         "asset" if request.path.startswith("/assets/") else "other")
     status = 500
     with elapsed.labels(route).time():
@@ -129,6 +129,24 @@ async def api(request):
     return web.json_response(data,dumps=lambda x: json.dumps(x,default=datetime.isoformat))
 
 
+def read_dashboard(slug):
+    with psycopg.connect(autocommit=True) as db:
+        return db.execute("SELECT payload,computed_at FROM dashboard_snapshots WHERE domain=%s",
+                          (slug,)).fetchone()
+
+
+async def dashboard_api(request):
+    slug = request.query.get("domain","overview")
+    try:
+        row = await asyncio.to_thread(read_dashboard,slug)
+    except psycopg.Error:
+        raise web.HTTPServiceUnavailable(text="Dashboard is updating")
+    if not row:
+        raise web.HTTPNotFound(text="No snapshot")
+    return web.json_response(dict(row[0],generated_at=row[1].isoformat()),
+                             headers={"Cache-Control":"no-store"})
+
+
 async def changes(request):
     ws = web.WebSocketResponse()
     await ws.prepare(request)
@@ -166,6 +184,7 @@ def app():
     server.router.add_get("/",index)
     server.router.add_static("/assets",WEB)
     server.router.add_get("/api/claims",api)
+    server.router.add_get("/api/dashboard",dashboard_api)
     server.router.add_get("/ws",changes)
     return server
 
